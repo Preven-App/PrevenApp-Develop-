@@ -1,12 +1,18 @@
+import json
 import re
+import urllib.error
+import urllib.request
+
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
+from django.db.models import Q
+from django.http import JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_POST
-from django.db.models import Q
 
 from .models import (
     Categoria, Cita, ContactoEmergencia, Especialidad, Profesional,
@@ -24,54 +30,41 @@ def landing_page(request):
 
 def login_view(request):
     if request.method == 'POST':
-        # Capturamos lo que el usuario escribió (puede ser correo o username)
-        login_input = request.POST.get('email') 
+        login_input = request.POST.get('email')
         password = request.POST.get('password')
-        
-        # 1. PRIMER INTENTO: Autenticación estándar (por username)
+
         user = authenticate(request, username=login_input, password=password)
-        
-        # 2. SEGUNDO INTENTO: Si falla, buscar por el campo 'correo' o 'email'
+
         if user is None:
             try:
-                # Busca coincidencia en el campo 'correo' del modelo o en el 'email' de Django
                 user_obj = Usuario.objects.filter(Q(correo=login_input) | Q(email=login_input)).first()
                 if user_obj:
-                    # Autenticamos usando el username real de ese usuario
                     user = authenticate(request, username=user_obj.username, password=password)
             except Exception:
                 pass
 
-        # 3. VERIFICACIÓN Y REDIRECCIÓN POR ROLES
         if user is not None:
             login(request, user)
-            
-            # Si es Administrador o Superusuario
+
             if user.is_superuser or user.is_staff:
                 return redirect('/admin/')
-                
-            # Si tiene el rol explícito de Administrador
             elif user.rol and user.rol.nombre.lower() in ['administrador', 'admin']:
                 if user.is_staff:
                     return redirect('/admin/')
                 else:
                     messages.error(request, 'Tienes rol de Admin, pero no permisos de Staff.')
                     return redirect('login')
-                    
-            # Si es Profesional
             elif user.rol and user.rol.nombre.lower() == 'profesional':
                 return redirect('dashboard_profesional')
-                
-            # Si es Adolescente / Usuario (Redirigimos a su nuevo Dashboard)
             else:
                 messages.success(request, f'¡Bienvenido a tu espacio seguro, {user.nombres}!')
-                return redirect('dashboard_usuario') # <-- AQUÍ ESTÁ EL CAMBIO PRINCIPAL
+                return redirect('dashboard_usuario')
         else:
-            # Si no se pudo autenticar
             messages.error(request, 'Usuario, correo o contraseña incorrectos. Intenta de nuevo.')
             return redirect('login')
 
     return render(request, 'app_prevenapp/login.html')
+
 
 def register_view(request):
     if request.method == 'POST':
@@ -83,11 +76,11 @@ def register_view(request):
 
         if Usuario.objects.filter(email=email).exists():
             messages.error(request, 'Este correo ya está registrado.')
-            return redirect('login') # Redirigimos al login
+            return redirect('login')
 
         if len(password) < 10 or not re.search(r'[A-Z]', password) or len(re.findall(r'\d', password)) < 5 or not re.search(r'[^A-Za-z0-9]', password):
             messages.error(request, 'La contraseña no cumple con los requisitos de seguridad.')
-            return redirect('login') # Redirigimos al login
+            return redirect('login')
 
         try:
             with transaction.atomic():
@@ -128,10 +121,10 @@ def register_view(request):
 
                     if not nombre_especialidad or not documento or not licencia:
                         raise ValueError("Faltan campos obligatorios de profesional.")
-                    
+
                     nombre_especialidad_limpio = nombre_especialidad.strip().capitalize()
                     especialidad_db, _ = Especialidad.objects.get_or_create(nombre=nombre_especialidad_limpio)
-                    
+
                     nuevo_profesional = Profesional(
                         usuario=nuevo_usuario,
                         especialidad=especialidad_db,
@@ -143,7 +136,7 @@ def register_view(request):
 
             login(request, nuevo_usuario, backend='django.contrib.auth.backends.ModelBackend')
             messages.success(request, '¡Registro exitoso!')
-            
+
             if role_select == 'profesional':
                 return redirect('dashboard_profesional')
             else:
@@ -151,10 +144,10 @@ def register_view(request):
 
         except Exception as e:
             messages.error(request, f'Ocurrió un error al registrarse: {str(e)}')
-            return redirect('login') # Redirigimos al login si falla
+            return redirect('login')
 
-    # 🔴 AQUÍ ESTABA EL ERROR: Cambiamos register.html por login.html
     return render(request, 'app_prevenapp/login.html')
+
 
 # ==========================================
 # 2. VISTAS DE USUARIOS (ADOLESCENTES)
@@ -164,9 +157,11 @@ def register_view(request):
 def servicios_view(request):
     return render(request, 'app_prevenapp/servicios.html')
 
+
 @login_required
 def estadisticas(request):
     return render(request, 'app_prevenapp/estadisticas.html')
+
 
 @login_required
 def citas_view(request):
@@ -185,9 +180,9 @@ def citas_view(request):
     citas = Cita.objects.filter(usuario=request.user)
     return render(request, 'app_prevenapp/citas.html', {'citas': citas})
 
+
 @login_required
 def recursos_view(request):
-    # (Tu lógica existente para recursos)
     if request.method == 'POST':
         titulo = request.POST.get('titulo', '').strip()
         categoria_id = request.POST.get('categoria')
@@ -197,7 +192,13 @@ def recursos_view(request):
         if titulo and categoria_id:
             categoria = Categoria.objects.filter(pk=categoria_id).first()
             if categoria:
-                Recurso.objects.create(categoria=categoria, titulo=titulo, tipo=tipo or 'Guía', descripcion=descripcion, creado_por=getattr(request.user, 'idUsuario', request.user.pk))
+                Recurso.objects.create(
+                    categoria=categoria,
+                    titulo=titulo,
+                    tipo=tipo or 'Guía',
+                    descripcion=descripcion,
+                    creado_por=getattr(request.user, 'idUsuario', request.user.pk)
+                )
                 messages.success(request, 'El recurso se registró correctamente.')
                 return redirect('recursos')
         messages.error(request, 'Completa al menos el título y la categoría.')
@@ -210,11 +211,16 @@ def recursos_view(request):
     if categoria_seleccionada:
         recursos = recursos.filter(categoria__idCategoria=categoria_seleccionada)
 
-    return render(request, 'app_prevenapp/recursos.html', {'recursos': recursos, 'categorias': Categoria.objects.all(), 'buscar': buscar, 'categoria_seleccionada': categoria_seleccionada})
+    return render(request, 'app_prevenapp/recursos.html', {
+        'recursos': recursos,
+        'categorias': Categoria.objects.all(),
+        'buscar': buscar,
+        'categoria_seleccionada': categoria_seleccionada
+    })
+
 
 @login_required
 def ajustes_view(request):
-    # (Tu lógica existente para ajustes)
     usuario = request.user
     contacto = ContactoEmergencia.objects.filter(usuario=usuario).first()
     if request.method == 'POST':
@@ -233,15 +239,15 @@ def ajustes_view(request):
             messages.success(request, 'Perfil actualizado.')
             return redirect('ajustes')
         elif seccion == 'emergencia':
-            # (lógica de emergencia)
             pass
     return render(request, 'app_prevenapp/ajustes.html', {'usuario': usuario, 'contacto': contacto})
 
-# Tips (Público/Adolescentes)
+
 @login_required
 def listar_tips_view(request):
     tips_aprobados = Tip.objects.filter(estado='Aprobado')
     return render(request, 'app_prevenapp/listar_tips.html', {'tips': tips_aprobados})
+
 
 @login_required
 def registrar_tip(request):
@@ -267,6 +273,7 @@ def registrar_tip(request):
 @login_required(login_url='login')
 def dashboard_profesional(request):
     return render(request, 'app_prevenapp/dashboard_profesional.html')
+
 
 @login_required(login_url='login')
 def configurar_horario(request):
@@ -298,6 +305,7 @@ def configurar_horario(request):
             return redirect('configurar_horario')
     return render(request, 'app_prevenapp/configurar_horario.html')
 
+
 @login_required(login_url='login')
 def ver_horarios(request):
     try:
@@ -306,11 +314,13 @@ def ver_horarios(request):
         horarios = []
     return render(request, 'app_prevenapp/ver_horarios.html', {'horarios': horarios})
 
+
 @login_required(login_url='login')
 def eliminar_horario(request, id):
     horario = get_object_or_404(HorarioProfesional, idHorario_Profesional=id, profesional=request.user.profesional)
     horario.delete()
     return redirect('ver_horarios')
+
 
 @login_required(login_url='login')
 def perfil_profesional(request):
@@ -327,6 +337,7 @@ def perfil_profesional(request):
         return redirect('perfil_profesional')
     return render(request, 'app_prevenapp/perfil_profesional.html')
 
+
 @login_required(login_url='login')
 def reportes_profesional(request):
     try:
@@ -341,6 +352,7 @@ def reportes_profesional(request):
         reportes = []
         kpis = {'pacientes_asignados': 0, 'en_riesgo_alto': 0, 'reportes_pendientes': 0}
     return render(request, 'app_prevenapp/reportes_profesional.html', {'reportes': reportes, 'kpis': kpis})
+
 
 @login_required(login_url='login')
 def crear_reporte(request):
@@ -387,16 +399,17 @@ def crear_reporte(request):
         'pacientes': pacientes,
         'fecha_sugerida': timezone.localtime(timezone.now()).strftime('%Y-%m-%dT%H:%M'),
     })
-    
+
+
 @login_required(login_url='login')
 def recursos_profesional(request):
     return render(request, 'app_prevenapp/recursos_profesional.html')
 
-# Tips (Gestión del Profesional)
+
 @login_required(login_url='login')
 def crear_tip(request):
     categorias = Categoria.objects.all()
-    
+
     try:
         profesional = request.user.profesional
     except Profesional.DoesNotExist:
@@ -405,7 +418,7 @@ def crear_tip(request):
 
     if request.method == 'POST':
         titulo = request.POST.get('titulo', '').strip()
-        contenido = request.POST.get('descripcion', '').strip() # Recibimos el texto del HTML
+        contenido = request.POST.get('descripcion', '').strip()
         categoria_id = request.POST.get('categoria')
         fuente = request.POST.get('fuente', '').strip()
         fecha = request.POST.get('fecha') or None
@@ -415,43 +428,38 @@ def crear_tip(request):
             messages.error(request, 'Completa los campos obligatorios.')
         else:
             categoria_obj = Categoria.objects.filter(idCategoria=categoria_id).first()
-            
-            # Guardamos en el campo 'contenido' del modelo
+
             Tip.objects.create(
-                autor=request.user, 
-                titulo=titulo, 
-                contenido=contenido, 
-                categoria=categoria_obj, 
-                archivo=archivo, 
-                fuente=fuente, 
+                autor=request.user,
+                titulo=titulo,
+                contenido=contenido,
+                categoria=categoria_obj,
+                archivo=archivo,
+                fuente=fuente,
                 fecha=fecha,
                 estado='Pendiente'
             )
             messages.success(request, '¡Tip publicado correctamente!')
             return redirect('lista_tips')
-            
+
     return render(request, 'app_prevenapp/crear_tip.html', {'categorias': categorias})
+
 
 @login_required(login_url='login')
 def lista_tips(request):
-    # 🔴 CORREGIDO: Filtramos por 'autor' (el usuario logueado), no por 'profesional'
     tips = Tip.objects.filter(autor=request.user).order_by('-fecha')
-    
     return render(request, 'app_prevenapp/lista_tips.html', {'tips': tips})
+
 
 @login_required(login_url='login')
 def editar_tip(request, id):
-    # 🔴 CORREGIDO: Buscamos por 'autor' (el usuario logueado) en lugar de 'profesional'
     tip = get_object_or_404(Tip, idTip=id, autor=request.user)
 
     if request.method == 'POST':
         tip.titulo = request.POST.get('titulo', '').strip()
-        
-        # Capturamos el texto del formulario. 
-        # Guardamos en 'contenido' (o 'descripcion' dependiendo de cómo esté tu modelo)
         texto_ingresado = request.POST.get('descripcion', '').strip()
-        tip.contenido = texto_ingresado 
-        if hasattr(tip, 'descripcion'): # Si tu modelo usa 'descripcion', también lo actualizamos
+        tip.contenido = texto_ingresado
+        if hasattr(tip, 'descripcion'):
             tip.descripcion = texto_ingresado
 
         tip.fuente = request.POST.get('fuente', '').strip()
@@ -474,15 +482,14 @@ def editar_tip(request, id):
 @login_required(login_url='login')
 @require_POST
 def eliminar_tip(request, id):
-    # 🔴 CORREGIDO: Buscamos por 'autor' en lugar de 'profesional'
     tip = get_object_or_404(Tip, idTip=id, autor=request.user)
-    
     tip.delete()
     messages.success(request, 'Tip eliminado correctamente.')
     return redirect('lista_tips')
 
+
 # ==========================================
-# 4. VISTAS DE CHAT (SALAS) -> INICIA EN LÍNEA 343
+# 4. VISTAS DE CHAT (SALAS)
 # ==========================================
 
 def _procesar_vista_sala_chat(request, sala_id, template_name, url_detalle_name, permitir_crear_sala):
@@ -585,11 +592,112 @@ def _obtener_o_crear_chat_de_sala(sala, usuario):
 
     return chat
 
+
 @login_required(login_url='login')
 def dashboard_usuario(request):
     return render(request, 'app_prevenapp/dashboard_usuario.html')
 
+
 # Vista temporal para el chatbot
 @login_required(login_url='login')
 def chatbot_view(request):
-    return render(request, 'app_prevenapp/chatbot.html') # Tendrás que crear este HTML luego
+    return render(request, 'app_prevenapp/chatbot.html')
+
+
+def _obtener_modelo_groq(api_key):
+    """Consulta los modelos disponibles en Groq priorizando el modelo activo."""
+    preferencias = [
+        "openai/gpt-oss-120b",
+        "llama-3.3-70b-versatile",
+        "llama-3.1-8b-instant",
+        "llama3-70b-8192",
+        "llama3-8b-8192",
+        "gemma2-9b-it",
+    ]
+    req = urllib.request.Request(
+        "https://api.groq.com/openai/v1/models",
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "User-Agent": "PrevenApp/1.0",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            disponibles = [m.get("id") for m in data.get("data", []) if m.get("id")]
+            for pref in preferencias:
+                if pref in disponibles:
+                    return pref
+            if disponibles:
+                return disponibles[0]
+    except Exception:
+        pass
+    return "openai/gpt-oss-120b"
+
+
+@login_required(login_url='login')
+@require_POST
+def chatbot_api_view(request):
+    try:
+        data = json.loads(request.body.decode('utf-8'))
+    except json.JSONDecodeError:
+        return JsonResponse({'error': 'JSON inválido.'}, status=400)
+
+    mensaje_usuario = (data.get('mensaje') or '').strip()
+    if not mensaje_usuario:
+        return JsonResponse({'error': 'El mensaje no puede estar vacío.'}, status=400)
+
+    api_key = getattr(settings, 'GROQ_API_KEY', '')
+    if not api_key:
+        return JsonResponse({'error': 'No se encontró la clave de Groq.'}, status=500)
+
+    modelo_activo = _obtener_modelo_groq(api_key)
+
+    payload = {
+        "model": modelo_activo,
+        "messages": [
+            {
+                "role": "system",
+                "content": (
+                    "Eres el asistente virtual de PrevenApp. Responde en español de forma "
+                    "empática, clara, breve y segura para adolescentes y jóvenes. Si el usuario "
+                    "menciona riesgo grave o emergencia, recuérdale buscar ayuda profesional o "
+                    "líneas de emergencia de inmediato."
+                )
+            },
+            {
+                "role": "user",
+                "content": mensaje_usuario
+            }
+        ],
+        "temperature": 0.7,
+        "max_completion_tokens": 500
+    }
+
+    req = urllib.request.Request(
+        "https://api.groq.com/openai/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "User-Agent": "PrevenApp/1.0",
+        },
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            result = json.loads(resp.read().decode("utf-8"))
+            respuesta_ia = (
+                result.get("choices", [{}])[0]
+                .get("message", {})
+                .get("content", "")
+                .strip()
+            )
+            return JsonResponse({"respuesta": respuesta_ia or "No pude generar una respuesta."})
+    except urllib.error.HTTPError as e:
+        detalle = e.read().decode("utf-8", errors="ignore")
+        return JsonResponse({"error": f"Error de Groq ({e.code}): {detalle}"}, status=502)
+    except Exception as e:
+        return JsonResponse({"error": f"Error de conexión con la IA: {str(e)}"}, status=500)
