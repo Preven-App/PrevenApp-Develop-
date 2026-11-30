@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 
 from .models import (
     Categoria, Cita, ContactoEmergencia, Especialidad, Profesional,
-    Recurso, Rol, Tip, Usuario, Reporte, HorarioProfesional,
+    Recurso, RecursoFavorito, Rol, Tip, Usuario, Reporte, HorarioProfesional,
     Chat, Mensaje, SalaChat, UsuarioChat, Servicio
 )
 
@@ -740,7 +740,23 @@ def _obtener_o_crear_chat_de_sala(sala, usuario):
 
 @login_required(login_url='login')
 def dashboard_usuario(request):
-    return render(request, 'app_prevenapp/dashboard_usuario.html')
+    hoy = timezone.now().date()
+    
+    # 1. Contar Citas (solo las confirmadas que sean de hoy en adelante)
+    citas_count = Cita.objects.filter(usuario=request.user, estado='Confirmada', fecha__gte=hoy).count()
+    
+    # 2. Contar Favoritos
+    favoritos_count = RecursoFavorito.objects.filter(usuario=request.user).count()
+    
+    # 3. Contar Chats (usando la tabla intermedia UsuarioChat)
+    chats_count = UsuarioChat.objects.filter(usuario=request.user).count()
+
+    context = {
+        'citas_count': citas_count,
+        'favoritos_count': favoritos_count,
+        'chats_count': chats_count,
+    }
+    return render(request, 'app_prevenapp/dashboard_usuario.html', context)
 
 
 # Vista temporal para el chatbot
@@ -871,3 +887,22 @@ def chatbot_api_view(request):
         return JsonResponse({"error": f"Error de Groq ({e.code}): {detalle}"}, status=502)
     except Exception as e:
         return JsonResponse({"error": f"Error de conexión con la IA: {str(e)}"}, status=500)
+
+
+@login_required
+def toggle_favorito(request, recurso_id):
+    if request.method == 'POST':
+        recurso = Recurso.objects.get(idRecurso=recurso_id)
+        # Buscamos si ya es favorito
+        favorito, created = RecursoFavorito.objects.get_or_create(
+            usuario=request.user,
+            recurso=recurso
+        )
+        
+        if not created:
+            # Si ya existía, lo eliminamos (Toggle)
+            favorito.delete()
+            return JsonResponse({'status': 'removed'})
+        
+        return JsonResponse({'status': 'added'})
+    return JsonResponse({'status': 'error'}, status=400)

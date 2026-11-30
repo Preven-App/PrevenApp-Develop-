@@ -46,6 +46,7 @@ urlpatterns = [
     path('dashboard/profesional/tips/editar/<int:id>/', views.editar_tip, name='editar_tip'),
     path('dashboard/profesional/tips/eliminar/<int:id>/', views.eliminar_tip, name='eliminar_tip'),
     path('dashboard/profesional/citas/', views.citas_profesional, name='citas_profesional'),
+    path('favorito/<int:recurso_id>/', views.toggle_favorito, name='toggle_favorito'),
 ]
 
 # Servir archivos multimedia en desarrollo

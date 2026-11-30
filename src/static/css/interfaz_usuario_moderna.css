@@ -453,3 +453,19 @@ a.btn-secondary:hover {
     display: flex;
     justify-content: flex-end;
 }
+
+.btn-favorite {
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    font-size: 1.2rem;
+    color: #CBD5E1;
+    transition: transform 0.2s, color 0.2s;
+}
+.btn-favorite:hover {
+    transform: scale(1.2);
+    color: #EF4444;
+}
+.text-danger {
+    color: #EF4444 !important;
+}

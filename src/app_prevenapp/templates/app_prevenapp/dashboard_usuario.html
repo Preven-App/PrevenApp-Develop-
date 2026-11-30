@@ -9,8 +9,21 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="{% static 'css/dashboard_profesional.css' %}">
     <link rel="stylesheet" href="{% static 'css/dashboard_usuario.css' %}">
+    <link rel="stylesheet" href="{% static 'css/interfaz_usuario_moderna.css' %}">
 </head>
 <body>
+
+    <!-- SISTEMA DE NOTIFICACIONES (TOASTS) -->
+    {% if messages %}
+    <div id="toast-container">
+        {% for message in messages %}
+            <div class="toast {% if message.tags == 'error' %}toast-error{% else %}toast-success{% endif %}">
+                <i class="fa-solid {% if message.tags == 'error' %}fa-circle-exclamation{% else %}fa-circle-check{% endif %}"></i>
+                <span>{{ message }}</span>
+            </div>
+        {% endfor %}
+    </div>
+    {% endif %}
 
     <!-- BARRA LATERAL (SIDEBAR) -->
     <aside class="sidebar">
@@ -103,7 +116,7 @@
                 <i class="fa-solid fa-star banner-icon"></i>
             </div>
 
-            <!-- Tarjetas de Estadísticas (KPIs) -->
+            <!-- Tarjetas de Estadísticas (KPIs) - CORREGIDO -->
             <div class="stats-grid">
                 <div class="stat-card animate-up delay-1">
                     <div class="stat-icon bg-blue">
@@ -111,7 +124,7 @@
                     </div>
                     <div class="stat-details">
                         <h3>Próximas Citas</h3>
-                        <p class="stat-number">1</p>
+                        <p class="stat-number">{{ citas_count }}</p>
                     </div>
                 </div>
                 <div class="stat-card animate-up delay-2">
@@ -120,7 +133,7 @@
                     </div>
                     <div class="stat-details">
                         <h3>Favoritos</h3>
-                        <p class="stat-number">5</p>
+                        <p class="stat-number">{{ favoritos_count }}</p>
                     </div>
                 </div>
                 <a href="{% url 'salas_chat_usuario' %}" class="stat-card animate-up delay-3" style="text-decoration: none; color: inherit;">
@@ -129,13 +142,13 @@
                     </div>
                     <div class="stat-details">
                         <h3>Chats</h3>
-                        <p class="stat-number">2</p>
+                        <p class="stat-number">{{ chats_count }}</p>
                     </div>
                 </a>
             </div>
 
             <!-- Acciones Principales -->
-            <h2 class="section-title animate-up delay-3">¿Qué necesitas hoy?</h2>
+            <h2 class="section-title animate-up delay-3" style="margin-top: 30px;">¿Qué necesitas hoy?</h2>
             <div class="actions-grid">
 
                 <a href="{% url 'servicios' %}" class="action-card animate-up delay-4">
@@ -176,6 +189,19 @@
         <i class="fa-solid fa-phone-volume"></i>
         <span>Ayuda Urgente</span>
     </a>
+
+    <!-- Script para ocultar los toasts automáticamente -->
+    <script>
+        document.addEventListener("DOMContentLoaded", function() {
+            const toasts = document.querySelectorAll('.toast');
+            toasts.forEach(toast => {
+                setTimeout(() => {
+                    toast.classList.add('hiding');
+                    setTimeout(() => { toast.remove(); }, 400);
+                }, 4000);
+            });
+        });
+    </script>
 
 </body>
 </html>
