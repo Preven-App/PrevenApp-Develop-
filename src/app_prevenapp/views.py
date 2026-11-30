@@ -213,40 +213,36 @@ def citas_view(request):
 
 @login_required
 def recursos_view(request):
-    if request.method == 'POST':
-        titulo = request.POST.get('titulo', '').strip()
-        categoria_id = request.POST.get('categoria')
-        tipo = request.POST.get('tipo', '').strip()
-        descripcion = request.POST.get('descripcion', '').strip()
-
-        if titulo and categoria_id:
-            categoria = Categoria.objects.filter(pk=categoria_id).first()
-            if categoria:
-                Recurso.objects.create(
-                    categoria=categoria,
-                    titulo=titulo,
-                    tipo=tipo or 'Guía',
-                    descripcion=descripcion,
-                    creado_por=getattr(request.user, 'idUsuario', request.user.pk)
-                )
-                messages.success(request, 'El recurso se registró correctamente.')
-                return redirect('recursos')
-        messages.error(request, 'Completa al menos el título y la categoría.')
-
     buscar = request.GET.get('q', '').strip()
-    categoria_seleccionada = request.GET.get('categoria', '').strip()
-    recursos = Recurso.objects.select_related('categoria').order_by('-idRecurso')
-    if buscar:
-        recursos = recursos.filter(titulo__icontains=buscar) | recursos.filter(descripcion__icontains=buscar)
-    if categoria_seleccionada:
-        recursos = recursos.filter(categoria__idCategoria=categoria_seleccionada)
+    categoria_id = request.GET.get('categoria', '').strip()
 
-    return render(request, 'app_prevenapp/recursos.html', {
+    # 1. Obtenemos los Tips aprobados (los que publican los profesionales)
+    tips = Tip.objects.filter(estado='Aprobado').select_related('autor', 'categoria')
+    
+    # 2. Obtenemos los Recursos generales
+    recursos = Recurso.objects.all().select_related('categoria')
+
+    # 3. Aplicamos el filtro de búsqueda (por título o contenido)
+    if buscar:
+        tips = tips.filter(titulo__icontains=buscar) | tips.filter(contenido__icontains=buscar)
+        recursos = recursos.filter(titulo__icontains=buscar) | recursos.filter(descripcion__icontains=buscar)
+
+    # 4. Aplicamos el filtro de categoría
+    if categoria_id:
+        tips = tips.filter(categoria__idCategoria=categoria_id)
+        recursos = recursos.filter(categoria__idCategoria=categoria_id)
+
+    # 5. Traemos las categorías para el select del formulario
+    categorias = Categoria.objects.all()
+
+    context = {
+        'tips': tips,
         'recursos': recursos,
-        'categorias': Categoria.objects.all(),
+        'categorias': categorias,
         'buscar': buscar,
-        'categoria_seleccionada': categoria_seleccionada
-    })
+        'categoria_seleccionada': categoria_id,
+    }
+    return render(request, 'app_prevenapp/recursos.html', context)
 
 
 @login_required
