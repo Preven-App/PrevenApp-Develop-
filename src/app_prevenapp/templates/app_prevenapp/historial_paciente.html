@@ -1,0 +1,93 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Historial del Paciente - PrevenApp</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{% static 'css/dashboard_profesional.css' %}">
+    <link rel="stylesheet" href="{% static 'css/reportes_profesional.css' %}">
+</head>
+<body>
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <div class="logo">
+                <i class="fa-solid fa-shield-heart"></i> Preven<span>App</span>
+            </div>
+            <p class="role-badge">Profesional de la Salud</p>
+        </div>
+
+        <nav class="sidebar-nav">
+            <ul>
+                <li><a href="{% url 'dashboard_profesional' %}"><i class="fa-solid fa-chart-pie"></i> Resumen</a></li>
+                <li><a href="{% url 'ver_horarios' %}"><i class="fa-solid fa-calendar-days"></i> Mis Horarios</a></li>
+                <li><a href="{% url 'citas_profesional' %}"><i class="fa-solid fa-calendar-check"></i> Citas Recibidas</a></li>
+                <li><a href="{% url 'salas_chat' %}"><i class="fa-solid fa-comments"></i> Salas de Chat</a></li>
+                <li><a href="{% url 'lista_tips' %}"><i class="fa-solid fa-lightbulb"></i> Publicar Tips</a></li>
+                <li class="active"><a href="{% url 'reportes_profesional' %}"><i class="fa-solid fa-file-medical"></i> Reportes y Seguimiento</a></li>
+                <li><a href="{% url 'recursos_profesional' %}"><i class="fa-solid fa-book-open"></i> Recursos Educativos</a></li>
+                <li><a href="{% url 'perfil_profesional' %}"><i class="fa-solid fa-user-gear"></i> Mi Perfil</a></li>
+            </ul>
+        </nav>
+
+        <div class="sidebar-footer">
+            <a href="{% url 'account_logout' %}" class="logout-btn">
+                <i class="fa-solid fa-right-from-bracket"></i> Cerrar Sesión
+            </a>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <div class="dashboard-container">
+            <div class="page-header animate-up">
+                <div>
+                    <h1>Historial de {{ paciente.nombres }} {{ paciente.apellidos }}</h1>
+                    <p>{{ paciente.edad|default:"-" }} años • {{ paciente.email|default:paciente.username }}</p>
+                </div>
+                <div style="display: flex; gap: 10px;">
+                    <a href="{% url 'crear_reporte' %}?paciente={{ paciente.pk }}" class="btn btn-primary" style="text-decoration: none;">
+                        <i class="fa-solid fa-file-medical"></i> Nuevo Reporte
+                    </a>
+                    <a href="{% url 'reportes_profesional' %}" class="btn-action" style="text-decoration: none;">
+                        <i class="fa-solid fa-arrow-left"></i> Volver
+                    </a>
+                </div>
+            </div>
+
+            <div style="background: var(--white); padding: 24px; border-radius: 16px; border: 1px solid var(--border-color); margin-bottom: 24px;">
+                <h2 style="margin-bottom: 16px;">Reportes de seguimiento ({{ reportes|length }})</h2>
+                {% for rep in reportes %}
+                    <div style="padding: 16px; border: 1px solid var(--border-color); border-radius: 12px; margin-bottom: 12px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                            <strong>{{ rep.fecha|date:"d M Y, H:i" }}</strong>
+                            <span class="riesgo-badge {% if rep.nivel_riesgo == 'Alto' %}alto{% elif rep.nivel_riesgo == 'Bajo' %}bajo{% else %}medio{% endif %}">
+                                {{ rep.nivel_riesgo|default:"Sin evaluar" }}
+                            </span>
+                        </div>
+                        <p style="margin-bottom: 6px;"><strong>Observaciones:</strong> {{ rep.observaciones|default:"Sin observaciones registradas." }}</p>
+                        <p style="margin: 0;"><strong>Indicadores de seguimiento:</strong> {{ rep.indicadores_seguimiento|default:"Sin indicadores registrados." }}</p>
+                    </div>
+                {% empty %}
+                    <p style="color: #64748B;">Este paciente aún no tiene reportes registrados contigo.</p>
+                {% endfor %}
+            </div>
+
+            <div style="background: var(--white); padding: 24px; border-radius: 16px; border: 1px solid var(--border-color);">
+                <h2 style="margin-bottom: 16px;">Historial de citas ({{ citas|length }})</h2>
+                {% for cita in citas %}
+                    <div style="padding: 14px; border: 1px solid var(--border-color); border-radius: 12px; margin-bottom: 10px;">
+                        <strong>{{ cita.motivo }}</strong> — {{ cita.fecha|date:"d M Y" }} a las {{ cita.hora|time:"H:i" }} ({{ cita.estado }})
+                        {% if cita.notas %}
+                            <p style="margin: 6px 0 0; color: #475569;"><strong>Notas:</strong> {{ cita.notas }}</p>
+                        {% endif %}
+                    </div>
+                {% empty %}
+                    <p style="color: #64748B;">No hay citas registradas para este paciente.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </main>
+</body>
+</html>

@@ -424,6 +424,11 @@ def crear_reporte(request):
         return redirect('dashboard_profesional')
 
     pacientes = Usuario.objects.exclude(pk=request.user.pk).order_by('nombres', 'apellidos')
+    
+    paciente_preseleccionado = None
+    paciente_get = request.GET.get('paciente')
+    if paciente_get and paciente_get.isdigit():
+        paciente_preseleccionado = int(paciente_get)
 
     if request.method == 'POST':
         usuario_id = request.POST.get('usuario')
@@ -459,8 +464,68 @@ def crear_reporte(request):
     return render(request, 'app_prevenapp/crear_reporte.html', {
         'pacientes': pacientes,
         'fecha_sugerida': timezone.localtime(timezone.now()).strftime('%Y-%m-%dT%H:%M'),
+        'paciente_preseleccionado': paciente_preseleccionado,
     })
+    
+@login_required(login_url='login')
+def historial_paciente(request, paciente_id):
+    try:
+        profesional = request.user.profesional
+    except Profesional.DoesNotExist:
+        messages.error(request, 'No tienes un perfil profesional.')
+        return redirect('dashboard_profesional')
 
+    paciente = get_object_or_404(Usuario, pk=paciente_id)
+    reportes_paciente = Reporte.objects.filter(
+        profesional=profesional,
+        usuario=paciente
+    ).order_by('-fecha')
+    citas_paciente = Cita.objects.filter(
+        profesional=profesional,
+        usuario=paciente
+    ).order_by('-fecha', '-hora')
+
+    return render(request, 'app_prevenapp/historial_paciente.html', {
+        'paciente': paciente,
+        'reportes': reportes_paciente,
+        'citas': citas_paciente,
+    })
+    
+@login_required(login_url='login')
+def agendar_cita_paciente(request, paciente_id):
+    try:
+        profesional = request.user.profesional
+    except Profesional.DoesNotExist:
+        messages.error(request, 'No tienes un perfil profesional.')
+        return redirect('dashboard_profesional')
+
+    paciente = get_object_or_404(Usuario, pk=paciente_id)
+
+    if request.method == 'POST':
+        motivo = (request.POST.get('motivo') or '').strip()
+        fecha = (request.POST.get('fecha') or '').strip()
+        hora = (request.POST.get('hora') or '').strip()
+        notas = (request.POST.get('notas') or '').strip()
+
+        if motivo and fecha and hora:
+            Cita.objects.create(
+                usuario=paciente,
+                profesional=profesional,
+                motivo=motivo,
+                fecha=fecha,
+                hora=hora,
+                notas=notas,
+                estado='Pendiente'
+            )
+            messages.success(request, f'Cita agendada para {paciente.nombres} {paciente.apellidos}.')
+            return redirect('historial_paciente', paciente_id=paciente.pk)
+        else:
+            messages.error(request, 'Completa el motivo, la fecha y la hora.')
+
+    return render(request, 'app_prevenapp/agendar_cita_paciente.html', {
+        'paciente': paciente,
+        'fecha_sugerida': timezone.localdate().strftime('%Y-%m-%d'),
+    })
 
 @login_required(login_url='login')
 def recursos_profesional(request):

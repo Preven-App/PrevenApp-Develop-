@@ -130,9 +130,9 @@
                         {% endif %}
                     </div>
                     <div class="paciente-actions">
-                        <button class="btn-action"><i class="fa-solid fa-file-medical"></i> Crear Reporte</button>
-                        <button class="btn-action"><i class="fa-solid fa-clock-rotate-left"></i> Ver Historial</button>
-                        <button class="btn-action"><i class="fa-solid fa-calendar-plus"></i> Agendar Cita</button>
+                        <a href="{% url 'crear_reporte' %}?paciente={{ reporte.usuario.pk }}" class="btn-action" style="text-decoration: none;"><i class="fa-solid fa-file-medical"></i> Crear Reporte</a>
+                        <a href="{% url 'historial_paciente' reporte.usuario.pk %}" class="btn-action" style="text-decoration: none;"><i class="fa-solid fa-clock-rotate-left"></i> Ver Historial</a>
+                        <a href="{% url 'agendar_cita_paciente' reporte.usuario.pk %}" class="btn-action" style="text-decoration: none;"><i class="fa-solid fa-calendar-plus"></i> Agendar Cita</a>
                     </div>
                 </div>
                 {% empty %}
