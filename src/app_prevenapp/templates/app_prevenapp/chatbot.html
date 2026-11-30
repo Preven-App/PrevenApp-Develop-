@@ -1,52 +1,22 @@
+{% extends 'app_prevenapp/base_usuario.html' %}
 {% load static %}
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Asistente Virtual - PrevenApp</title>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="{% static 'css/dashboard_profesional.css' %}">
-    <link rel="stylesheet" href="{% static 'css/dashboard_usuario.css' %}">
+
+{% block title %}Asistente Virtual - PrevenApp{% endblock %}
+
+{% block extra_css %}
     <link rel="stylesheet" href="{% static 'css/asistente_ia.css' %}">
-</head>
-<body class="ia-theme-clean" data-api-url="{% url 'chatbot_api' %}" data-user-key="{{ request.user.pk|default:'anon' }}">
-    <form id="csrfForm" style="display:none;">
-        {% csrf_token %}
-    </form>
+{% endblock %}
 
-    <!-- BARRA LATERAL PRINCIPAL -->
-    <aside class="sidebar">
-        <div class="sidebar-header">
-            <div class="logo">
-                <i class="fa-solid fa-shield-heart"></i> Preven<span>App</span>
-            </div>
-            <p class="role-badge bg-pink">Mi Espacio</p>
-        </div>
+{% block content %}
+    <!-- Contenedor principal del chatbot con sus atributos de datos -->
+    <div class="ia-shell" id="chatbot-app" data-api-url="{% url 'chatbot_api' %}" data-user-key="{{ request.user.pk|default:'anon' }}">
+        
+        <form id="csrfForm" style="display:none;">
+            {% csrf_token %}
+        </form>
 
-        <nav class="sidebar-nav">
-            <ul>
-                <li><a href="{% url 'dashboard_usuario' %}"><i class="fa-solid fa-house"></i> Inicio</a></li>
-                <li><a href="{% url 'servicios' %}"><i class="fa-solid fa-hand-holding-heart"></i> Servicios</a></li>
-                <li><a href="{% url 'citas' %}"><i class="fa-solid fa-calendar-check"></i> Mis Citas</a></li>
-                <li><a href="{% url 'salas_chat_usuario' %}"><i class="fa-solid fa-comments"></i> Salas de Chat</a></li>
-                <li><a href="{% url 'recursos' %}"><i class="fa-solid fa-book-open"></i> Recursos</a></li>
-                <li class="active"><a href="{% url 'chatbot' %}"><i class="fa-solid fa-robot"></i> Asistente Virtual</a></li>
-                <li><a href="{% url 'ajustes' %}"><i class="fa-solid fa-user-gear"></i> Mi Perfil</a></li>
-            </ul>
-        </nav>
-
-        <div class="sidebar-footer">
-            <a href="{% url 'account_logout' %}" class="logout-btn">
-                <i class="fa-solid fa-right-from-bracket"></i> Cerrar Sesión
-            </a>
-        </div>
-    </aside>
-
-    <!-- CONTENIDO PRINCIPAL -->
-    <main class="main-content ia-shell">
-        <header class="topbar ia-topbar">
+        <!-- Barra superior personalizada del Chatbot -->
+        <header class="topbar ia-topbar" style="margin-bottom: 20px;">
             <div class="ia-title-group">
                 <span class="ia-logo-pill"><i class="fa-solid fa-robot"></i></span>
                 <div>
@@ -126,8 +96,9 @@
                 </div>
             </section>
         </div>
-    </main>
+    </div>
+{% endblock %}
 
+{% block extra_js %}
     <script src="{% static 'js/asistente_ia.js' %}"></script>
-</body>
-</html>
+{% endblock %}

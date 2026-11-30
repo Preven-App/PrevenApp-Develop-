@@ -1,0 +1,132 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Mi Espacio - PrevenApp{% endblock %}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{% static 'css/dashboard_profesional.css' %}">
+    <link rel="stylesheet" href="{% static 'css/dashboard_usuario.css' %}">
+    <link rel="stylesheet" href="{% static 'css/interfaz_usuario_moderna.css' %}">
+    
+    <!-- Bloque para CSS extra que necesiten algunas páginas -->
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+
+    <!-- SISTEMA DE NOTIFICACIONES -->
+    {% if messages %}
+    <div id="toast-container">
+        {% for message in messages %}
+            <div class="toast {% if message.tags == 'error' %}toast-error{% else %}toast-success{% endif %}">
+                <i class="fa-solid {% if message.tags == 'error' %}fa-circle-exclamation{% else %}fa-circle-check{% endif %}"></i>
+                <span>{{ message }}</span>
+            </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- BARRA LATERAL (SIDEBAR) -->
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <div class="logo">
+                <i class="fa-solid fa-shield-heart"></i> Preven<span>App</span>
+            </div>
+            <p class="role-badge bg-pink">Mi Espacio</p>
+        </div>
+
+        <nav class="sidebar-nav">
+            <ul>
+                <!-- Usamos request.resolver_match.url_name para pintar la opción activa automáticamente -->
+                <li class="{% if request.resolver_match.url_name == 'dashboard_usuario' %}active{% endif %}">
+                    <a href="{% url 'dashboard_usuario' %}"><i class="fa-solid fa-house"></i> Inicio</a>
+                </li>
+                <li class="{% if request.resolver_match.url_name == 'servicios' %}active{% endif %}">
+                    <a href="{% url 'servicios' %}"><i class="fa-solid fa-hand-holding-heart"></i> Servicios</a>
+                </li>
+                <li class="{% if request.resolver_match.url_name == 'citas' %}active{% endif %}">
+                    <a href="{% url 'citas' %}"><i class="fa-solid fa-calendar-check"></i> Mis Citas</a>
+                </li>
+                <li class="{% if request.resolver_match.url_name == 'salas_chat_usuario' %}active{% endif %}">
+                    <a href="{% url 'salas_chat_usuario' %}"><i class="fa-solid fa-comments"></i> Salas de Chat</a>
+                </li>
+                <li class="{% if request.resolver_match.url_name == 'recursos' %}active{% endif %}">
+                    <a href="{% url 'recursos' %}"><i class="fa-solid fa-book-open"></i> Recursos</a>
+                </li>
+                <li class="{% if request.resolver_match.url_name == 'mis_favoritos' %}active{% endif %}">
+                    <a href="{% url 'mis_favoritos' %}"><i class="fa-solid fa-heart"></i> Mis Favoritos</a>
+                </li>
+                <li class="{% if request.resolver_match.url_name == 'chatbot' %}active{% endif %}">
+                    <a href="{% url 'chatbot' %}"><i class="fa-solid fa-robot"></i> Asistente Virtual</a>
+                </li>
+                <li class="{% if request.resolver_match.url_name == 'ajustes' %}active{% endif %}">
+                    <a href="{% url 'ajustes' %}"><i class="fa-solid fa-user-gear"></i> Mi Perfil</a>
+                </li>
+            </ul>
+        </nav>
+
+        <div class="sidebar-footer">
+            <a href="{% url 'account_logout' %}" class="logout-btn">
+                <i class="fa-solid fa-right-from-bracket"></i> Cerrar Sesión
+            </a>
+        </div>
+    </aside>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="main-content">
+        <!-- BARRA SUPERIOR -->
+        <header class="topbar">
+            <div class="search-bar">
+                <i class="fa-solid fa-search"></i>
+                <input type="text" placeholder="Buscar...">
+            </div>
+            <div class="user-profile">
+                <div class="notifications">
+                    <i class="fa-regular fa-bell"></i>
+                    <span class="badge">1</span>
+                </div>
+                <a href="{% url 'ajustes' %}" class="profile-info" style="text-decoration: none; color: inherit;">
+                    <div class="text">
+                        <span class="name">{{ request.user.nombres|default:request.user.username }}</span>
+                        <span class="specialty">Adolescente</span>
+                    </div>
+                    <div class="avatar bg-pink">
+                        {% if request.user.foto_perfil %}
+                            <img src="{{ request.user.foto_perfil.url }}" alt="Avatar" style="width: 100%; height: 100%; object-fit: cover; border-radius: 50%;">
+                        {% else %}
+                            <i class="fa-solid fa-user"></i>
+                        {% endif %}
+                    </div>
+                </a>
+            </div>
+        </header>
+
+        <!-- 🔴 AQUÍ SE INYECTARÁ EL CONTENIDO DE CADA PÁGINA -->
+        <div class="dashboard-container">
+            {% block content %}
+            {% endblock %}
+        </div>
+    </main>
+
+    <!-- BOTÓN DE EMERGENCIA -->
+    <a href="{% url 'ajustes' %}#emergencia" class="btn-emergency" title="Atención Inmediata">
+        <i class="fa-solid fa-phone-volume"></i><span>Ayuda Urgente</span>
+    </a>
+
+    <!-- Scripts generales -->
+    <script>
+        document.addEventListener("DOMContentLoaded", function() {
+            const toasts = document.querySelectorAll('.toast');
+            toasts.forEach(toast => {
+                setTimeout(() => {
+                    toast.classList.add('hiding');
+                    setTimeout(() => { toast.remove(); }, 400);
+                }, 4000);
+            });
+        });
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

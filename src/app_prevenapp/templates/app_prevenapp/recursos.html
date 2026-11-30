@@ -1,217 +1,284 @@
+{% extends 'app_prevenapp/base_usuario.html' %}
 {% load static %}
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Recursos Educativos - PrevenApp</title>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="{% static 'css/dashboard_profesional.css' %}">
-    <link rel="stylesheet" href="{% static 'css/dashboard_usuario.css' %}">
-    <link rel="stylesheet" href="{% static 'css/interfaz_usuario_moderna.css' %}">
-</head>
-<body>
 
-    <aside class="sidebar">
-        <div class="sidebar-header">
-            <div class="logo"><i class="fa-solid fa-shield-heart"></i> Preven<span>App</span></div>
-            <p class="role-badge bg-pink">Mi Espacio</p>
-        </div>
-        <nav class="sidebar-nav">
-            <ul>
-                <li><a href="{% url 'dashboard_usuario' %}"><i class="fa-solid fa-house"></i> Inicio</a></li>
-                <li><a href="{% url 'servicios' %}"><i class="fa-solid fa-hand-holding-heart"></i> Servicios</a></li>
-                <li><a href="{% url 'citas' %}"><i class="fa-solid fa-calendar-check"></i> Mis Citas</a></li>
-                <li class="active"><a href="{% url 'recursos' %}"><i class="fa-solid fa-book-open"></i> Recursos</a></li>
-                <li><a href="{% url 'chatbot' %}"><i class="fa-solid fa-robot"></i> Asistente Virtual</a></li>
-                <li><a href="{% url 'ajustes' %}"><i class="fa-solid fa-user-gear"></i> Mi Perfil</a></li>
-            </ul>
-        </nav>
-        <div class="sidebar-footer">
-            <a href="{% url 'account_logout' %}" class="logout-btn"><i class="fa-solid fa-right-from-bracket"></i> Cerrar Sesión</a>
-        </div>
-    </aside>
+{% block title %}Recursos Educativos - PrevenApp{% endblock %}
 
-    <main class="main-content">
-        <header class="topbar">
-            <div class="search-bar"><i class="fa-solid fa-search"></i><input type="text" placeholder="Buscar..."></div>
-            <div class="user-profile">
-                <div class="notifications"><i class="fa-regular fa-bell"></i><span class="badge">1</span></div>
-                <a href="{% url 'ajustes' %}" class="profile-info" style="text-decoration: none; color: inherit;">
-                    <div class="text"><span class="name">{{ request.user.nombres|default:request.user.username }}</span><span class="specialty">Adolescente</span></div>
-                    <div class="avatar bg-pink"><i class="fa-solid fa-user"></i></div>
-                </a>
-            </div>
-        </header>
+{% block content %}
+    <div class="page-header animate-up">
+        <h1>Recursos Educativos</h1>
+        <p>Explora guías, materiales preventivos y consejos de nuestros profesionales.</p>
+    </div>
 
-              <div class="dashboard-container">
-            <div class="page-header animate-up">
-                <h1>Recursos Educativos</h1>
-                <p>Explora guías, materiales preventivos y consejos de nuestros profesionales.</p>
-            </div>
+    <!-- Buscador y Filtros -->
+    <form method="GET" class="search-container animate-up delay-1" style="display: flex; gap: 10px; width: 100%;">
+        <input type="text" name="q" value="{{ buscar }}" placeholder="Buscar por título o tema..." class="form-input" style="flex: 1;">
+        
+        <select name="categoria" class="form-input" style="max-width: 250px;">
+            <option value="">Todas las categorías</option>
+            {% for cat in categorias %}
+                <option value="{{ cat.idCategoria }}" {% if categoria_seleccionada == cat.idCategoria|stringformat:"s" %}selected{% endif %}>
+                    {{ cat.nombre }}
+                </option>
+            {% endfor %}
+        </select>
+        
+        <button type="submit" class="btn btn-primary">Buscar</button>
+    </form>
 
-            <!-- Buscador y Filtros -->
-            <form method="GET" class="search-container animate-up delay-1" style="display: flex; gap: 10px; width: 100%;">
-                <input type="text" name="q" value="{{ buscar }}" placeholder="Buscar por título o tema..." class="form-input" style="flex: 1;">
+    <!-- SECCIÓN 1: TIPS DE PROFESIONALES -->
+    {% if tips %}
+    <h2 class="section-title animate-up delay-2" style="margin-top: 30px;">
+        <i class="fa-solid fa-lightbulb" style="color: #F59E0B;"></i> Consejos de Profesionales
+    </h2>
+    <div class="services-grid animate-up delay-2">
+        {% for tip in tips %}
+            <div class="card-modern">
+                <div class="card-header" style="display: flex; justify-content: space-between; align-items: flex-start;">
+                    <h3>{{ tip.titulo }}</h3>
+                    <button class="btn-favorite" onclick="toggleFavoritoTip({{ tip.idTip }}, this)" title="Guardar en favoritos">
+                        <i class="{% if tip.idTip in tips_favoritos_ids %}fa-solid text-danger{% else %}fa-regular{% endif %} fa-heart"></i>
+                    </button>
+                </div>
                 
-                <select name="categoria" class="form-input" style="max-width: 250px;">
-                    <option value="">Todas las categorías</option>
-                    {% for cat in categorias %}
-                        <option value="{{ cat.idCategoria }}" {% if categoria_seleccionada == cat.idCategoria|stringformat:"s" %}selected{% endif %}>
-                            {{ cat.nombre }}
-                        </option>
-                    {% endfor %}
-                </select>
+                <p class="card-meta">
+                    <i class="fa-solid fa-user-doctor"></i> Por: {{ tip.autor.nombres }} {{ tip.autor.apellidos }}
+                    {% if tip.fecha %} | <i class="fa-regular fa-calendar"></i> {{ tip.fecha|date:"d M, Y" }}{% endif %}
+                </p>
                 
-                <button type="submit" class="btn btn-primary">Buscar</button>
-            </form>
+                <p class="card-desc">{{ tip.contenido|truncatechars:150 }}</p>
+                
+                {% if tip.fuente %}
+                    <p class="card-meta"><i class="fa-solid fa-link"></i> Fuente: {{ tip.fuente }}</p>
+                {% endif %}
 
-            <!-- 🔴 SECCIÓN 1: TIPS DE PROFESIONALES -->
-            {% if tips %}
-            <h2 class="section-title animate-up delay-2" style="margin-top: 30px;">
-                <i class="fa-solid fa-lightbulb" style="color: #F59E0B;"></i> Consejos de Profesionales
-            </h2>
-            <div class="services-grid animate-up delay-2">
-                {% for tip in tips %}
-                    <div class="card-modern">
-                        <div class="card-header">
-                            <h3>{{ tip.titulo }}</h3>
-                            <span class="badge-status virtual">{{ tip.categoria.nombre|default:"General" }}</span>
-                        </div>
-                        
-                        <p class="card-meta">
-                            <i class="fa-solid fa-user-doctor"></i> Por: {{ tip.autor.nombres }} {{ tip.autor.apellidos }}
-                            {% if tip.fecha %} | <i class="fa-regular fa-calendar"></i> {{ tip.fecha|date:"d M, Y" }}{% endif %}
-                        </p>
-                        
-                        <p class="card-desc">{{ tip.contenido|truncatechars:150 }}</p>
-                        
-                        {% if tip.fuente %}
-                            <p class="card-meta"><i class="fa-solid fa-link"></i> Fuente: {{ tip.fuente }}</p>
-                        {% endif %}
+                <div class="card-actions" style="display: flex; gap: 10px; flex-wrap: wrap;">
+                    <button class="btn btn-primary btn-leer-tip" 
+                            data-titulo="{{ tip.titulo }}" 
+                            data-autor="Dr(a). {{ tip.autor.nombres }} {{ tip.autor.apellidos }}" 
+                            data-fecha="{{ tip.fecha|date:'d M, Y'|default:'Sin fecha' }}"
+                            data-contenido="{{ tip.contenido }}">
+                        <i class="fa-solid fa-book-open"></i> Leer Consejo
+                    </button>
 
-                        <div class="card-actions">
-                            {% if tip.archivo %}
-                                <a href="{{ tip.archivo.url }}" target="_blank" class="btn btn-secondary"><i class="fa-solid fa-paperclip"></i> Ver Archivo</a>
-                            {% else %}
-                                <!-- Cambia el botón anterior por este -->
-<button class="btn btn-primary btn-leer-tip" 
-        data-titulo="{{ tip.titulo }}" 
-        data-autor="Dr(a). {{ tip.autor.nombres }} {{ tip.autor.apellidos }}" 
-        data-fecha="{{ tip.fecha|date:'d M, Y'|default:'Sin fecha' }}"
-        data-contenido="{{ tip.contenido }}">
-    <i class="fa-solid fa-book-open"></i> Leer Consejo
-</button>
-                            {% endif %}
-                        </div>
-                    </div>
-                {% endfor %}
+                    {% if tip.archivo %}
+                        <a href="{{ tip.archivo.url }}" target="_blank" class="btn btn-secondary">
+                            <i class="fa-solid fa-paperclip"></i> Ver Archivo
+                        </a>
+                    {% endif %}
+                </div>
             </div>
-            {% endif %}
+        {% endfor %}
+    </div>
+    {% endif %}
 
-            <!-- 🔴 SECCIÓN 2: GUÍAS Y RECURSOS GENERALES -->
-            {% if recursos %}
-            <h2 class="section-title animate-up delay-3" style="margin-top: 40px;">
-                <i class="fa-solid fa-book-open" style="color: #3B82F6;"></i> Guías y Materiales
-            </h2>
-            <div class="services-grid animate-up delay-3">
-                {% for recurso in recursos %}
-                    <div class="card-modern">
-                        <div class="card-header">
-                            <h3>{{ recurso.titulo }}</h3>
-                            <span class="badge-status virtual">{{ recurso.tipo|default:"Material" }}</span>
-                        </div>
-                        
-                        <p class="card-meta">
-                            <i class="fa-solid fa-tag"></i> {{ recurso.categoria.nombre|default:"General" }}
-                            {% if recurso.fecha %} | <i class="fa-regular fa-calendar"></i> {{ recurso.fecha|date:"d M, Y" }}{% endif %}
-                        </p>
-                        
-                        <p class="card-desc">{{ recurso.descripcion|default:"Sin descripción disponible."|truncatechars:150 }}</p>
-                        
-                        <div class="card-actions">
-                            <button class="btn btn-primary">Ver Recurso</button>
-                        </div>
-                    </div>
-                {% endfor %}
+    <!-- SECCIÓN 2: GUÍAS Y RECURSOS GENERALES -->
+    {% if recursos %}
+    <h2 class="section-title animate-up delay-3" style="margin-top: 40px;">
+        <i class="fa-solid fa-book-open" style="color: #3B82F6;"></i> Guías y Materiales
+    </h2>
+    <div class="services-grid animate-up delay-3">
+        {% for recurso in recursos %}
+            <div class="card-modern">
+                <div class="card-header" style="display: flex; justify-content: space-between; align-items: flex-start;">
+                    <h3>{{ recurso.titulo }}</h3>
+                    <button class="btn-favorite" onclick="toggleFavorito({{ recurso.idRecurso }}, this)" title="Guardar en favoritos">
+                        <i class="{% if recurso.idRecurso in recursos_favoritos_ids %}fa-solid text-danger{% else %}fa-regular{% endif %} fa-heart"></i>
+                    </button>
+                </div>
+                
+                <p class="card-meta">
+                    <i class="fa-solid fa-tag"></i> {{ recurso.categoria.nombre|default:"General" }}
+                    {% if recurso.fecha %} | <i class="fa-regular fa-calendar"></i> {{ recurso.fecha|date:"d M, Y" }}{% endif %}
+                </p>
+                
+                <p class="card-desc">{{ recurso.descripcion|default:"Sin descripción disponible."|truncatechars:150 }}</p>
+                
+                <div class="card-actions">
+                    <button class="btn btn-primary btn-leer-recurso"
+                            data-titulo="{{ recurso.titulo }}"
+                            data-tipo="{{ recurso.tipo|default:'Material' }}"
+                            data-categoria="{{ recurso.categoria.nombre|default:'General' }}"
+                            data-fecha="{{ recurso.fecha|date:'d M, Y'|default:'Sin fecha' }}"
+                            data-descripcion="{{ recurso.descripcion|default:'Sin descripción disponible.' }}">
+                        <i class="fa-solid fa-eye"></i> Ver Recurso
+                    </button>
+                </div>
             </div>
-            {% endif %}
+        {% endfor %}
+    </div>
+    {% endif %}
 
-            <!-- ESTADO VACÍO -->
-            {% if not tips and not recursos %}
-            <div class="empty-state animate-up delay-4" style="margin-top: 30px;">
-                <i class="fa-regular fa-folder-open"></i>
-                <h3>No hay recursos disponibles</h3>
-                <p>No se encontraron consejos ni materiales que coincidan con tu búsqueda.</p>
-            </div>
-            {% endif %}
+    <!-- ESTADO VACÍO -->
+    {% if not tips and not recursos %}
+    <div class="empty-state animate-up delay-4" style="margin-top: 30px;">
+        <i class="fa-regular fa-folder-open"></i>
+        <h3>No hay recursos disponibles</h3>
+        <p>No se encontraron consejos ni materiales que coincidan con tu búsqueda.</p>
+    </div>
+    {% endif %}
 
-        </div>
-        </div>
-    </main>
-
-    <a href="{% url 'ajustes' %}#emergencia" class="btn-emergency" title="Atención Inmediata">
-        <i class="fa-solid fa-phone-volume"></i><span>Ayuda Urgente</span>
-    </a>
-        <!-- 🔴 VENTANA MODAL PARA LEER TIPS -->
+    <!-- VENTANA MODAL PARA LEER TIPS -->
     <div id="modalTip" class="modal-overlay">
         <div class="modal-box">
             <div class="modal-header">
                 <div>
-                    <h2 id="modalTitulo">Título del Tip</h2>
+                    <h2 id="modalTipTitulo">Título del Tip</h2>
                     <p class="modal-meta">
-                        <i class="fa-solid fa-user-doctor"></i> <span id="modalAutor"></span> &nbsp;|&nbsp;
-                        <i class="fa-regular fa-calendar"></i> <span id="modalFecha"></span>
+                        <i class="fa-solid fa-user-doctor"></i> <span id="modalTipAutor"></span> &nbsp;|&nbsp;
+                        <i class="fa-regular fa-calendar"></i> <span id="modalTipFecha"></span>
                     </p>
                 </div>
-                <button class="modal-close" onclick="cerrarModalTip()"><i class="fa-solid fa-xmark"></i></button>
+                <button class="modal-close" onclick="cerrarModal('modalTip')"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <div class="modal-body">
-                <p id="modalContenido">Contenido del tip...</p>
+                <p id="modalTipContenido">Contenido del tip...</p>
             </div>
             <div class="modal-footer">
-                <button class="btn btn-primary" onclick="cerrarModalTip()">Entendido</button>
+                <button class="btn btn-primary" onclick="cerrarModal('modalTip')">Entendido</button>
             </div>
         </div>
     </div>
 
-        <script>
+    <!-- VENTANA MODAL PARA VER RECURSOS -->
+    <div id="modalRecurso" class="modal-overlay">
+        <div class="modal-box">
+            <div class="modal-header">
+                <div>
+                    <h2 id="modalRecursoTitulo">Título del Recurso</h2>
+                    <p class="modal-meta">
+                        <i class="fa-solid fa-tag"></i> <span id="modalRecursoCategoria"></span> &nbsp;|&nbsp;
+                        <i class="fa-regular fa-calendar"></i> <span id="modalRecursoFecha"></span> &nbsp;|&nbsp;
+                        <i class="fa-solid fa-file"></i> <span id="modalRecursoTipo"></span>
+                    </p>
+                </div>
+                <button class="modal-close" onclick="cerrarModal('modalRecurso')"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="modal-body">
+                <p id="modalRecursoDescripcion">Descripción del recurso...</p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-primary" onclick="cerrarModal('modalRecurso')">Cerrar</button>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_css %}
+    <style>
+        .btn-favorite {
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            font-size: 1.2rem;
+            color: #CBD5E1;
+            transition: transform 0.2s, color 0.2s;
+            padding: 0;
+        }
+        .btn-favorite:hover {
+            transform: scale(1.2);
+            color: #EF4444;
+        }
+        .text-danger {
+            color: #EF4444 !important;
+        }
+    </style>
+{% endblock %}
+
+{% block extra_js %}
+    <script>
+        // --- LÓGICA DE LA MODAL DE TIPS ---
         document.addEventListener("DOMContentLoaded", function() {
-            // Seleccionamos todos los botones de "Leer Consejo"
-            const botones = document.querySelectorAll('.btn-leer-tip');
-            
-            botones.forEach(boton => {
+            const botonesTip = document.querySelectorAll('.btn-leer-tip');
+            botonesTip.forEach(boton => {
                 boton.addEventListener('click', function() {
-                    // Extraemos los datos de los atributos data-*
-                    const titulo = this.getAttribute('data-titulo');
-                    const autor = this.getAttribute('data-autor');
-                    const fecha = this.getAttribute('data-fecha');
-                    const contenido = this.getAttribute('data-contenido');
-
-                    // Insertamos los datos en la modal
-                    document.getElementById('modalTitulo').innerText = titulo;
-                    document.getElementById('modalAutor').innerText = autor;
-                    document.getElementById('modalFecha').innerText = fecha;
-                    document.getElementById('modalContenido').innerText = contenido;
-
-                    // Mostramos la modal
+                    document.getElementById('modalTipTitulo').innerText = this.getAttribute('data-titulo');
+                    document.getElementById('modalTipAutor').innerText = this.getAttribute('data-autor');
+                    document.getElementById('modalTipFecha').innerText = this.getAttribute('data-fecha');
+                    document.getElementById('modalTipContenido').innerText = this.getAttribute('data-contenido');
                     document.getElementById('modalTip').classList.add('active');
+                });
+            });
+
+            // --- LÓGICA DE LA MODAL DE RECURSOS ---
+            const botonesRecurso = document.querySelectorAll('.btn-leer-recurso');
+            botonesRecurso.forEach(boton => {
+                boton.addEventListener('click', function() {
+                    document.getElementById('modalRecursoTitulo').innerText = this.getAttribute('data-titulo');
+                    document.getElementById('modalRecursoCategoria').innerText = this.getAttribute('data-categoria');
+                    document.getElementById('modalRecursoFecha').innerText = this.getAttribute('data-fecha');
+                    document.getElementById('modalRecursoTipo').innerText = this.getAttribute('data-tipo');
+                    document.getElementById('modalRecursoDescripcion').innerText = this.getAttribute('data-descripcion');
+                    document.getElementById('modalRecurso').classList.add('active');
                 });
             });
         });
 
-        // Función para cerrar la modal
-        function cerrarModalTip() {
-            document.getElementById('modalTip').classList.remove('active');
+        // Función genérica para cerrar cualquier modal
+        function cerrarModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
         }
 
-        // Cerrar la modal si se hace clic fuera de la caja blanca
-        document.getElementById('modalTip').addEventListener('click', function(e) {
-            if (e.target === this) {
-                cerrarModalTip();
-            }
+        // Cerrar modal si se hace clic fuera de la caja
+        document.querySelectorAll('.modal-overlay').forEach(overlay => {
+            overlay.addEventListener('click', function(e) {
+                if (e.target === this) {
+                    this.classList.remove('active');
+                }
+            });
         });
+
+        // --- LÓGICA DE FAVORITOS (AJAX) ---
+        function toggleFavorito(recursoId, btnElement) {
+            const csrfToken = getCookie('csrftoken');
+            fetch(`/favorito/${recursoId}/`, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrfToken, 'Content-Type': 'application/json' }
+            })
+            .then(response => response.json())
+            .then(data => {
+                const icon = btnElement.querySelector('i');
+                if (data.status === 'added') {
+                    icon.classList.remove('fa-regular');
+                    icon.classList.add('fa-solid', 'text-danger');
+                } else if (data.status === 'removed') {
+                    icon.classList.remove('fa-solid', 'text-danger');
+                    icon.classList.add('fa-regular');
+                }
+            });
+        }
+
+        function toggleFavoritoTip(tipId, btnElement) {
+            const csrfToken = getCookie('csrftoken');
+            fetch(`/favorito-tip/${tipId}/`, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': csrfToken, 'Content-Type': 'application/json' }
+            })
+            .then(response => response.json())
+            .then(data => {
+                const icon = btnElement.querySelector('i');
+                if (data.status === 'added') {
+                    icon.classList.remove('fa-regular');
+                    icon.classList.add('fa-solid', 'text-danger');
+                } else if (data.status === 'removed') {
+                    icon.classList.remove('fa-solid', 'text-danger');
+                    icon.classList.add('fa-regular');
+                }
+            });
+        }
+
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
     </script>
-</body>
-</html>
+{% endblock %}
