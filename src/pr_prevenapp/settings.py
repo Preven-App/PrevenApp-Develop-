@@ -11,7 +11,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# settings.py
+# API de Groq para el chatbot (se carga desde .env o variable de entorno)
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 
 # Configuración del backend SMTP de Gmail
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
@@ -27,7 +28,6 @@ DEFAULT_FROM_EMAIL = f'PrevenApp <{EMAIL_HOST_USER}>'
 LOGIN_REDIRECT_URL = '/'
 # Redirección por defecto después del login social (Google)
 SOCIALACCOUNT_LOGIN_REDIRECT_URL = '/'
-# settings.py
 ACCOUNT_ADAPTER = 'app_prevenapp.adapters.MyAccountAdapter'
 SOCIALACCOUNT_ADAPTER = 'app_prevenapp.adapters.MySocialAccountAdapter'
 
@@ -44,7 +44,7 @@ ALLOWED_HOSTS = []
 
 # Application definition
 INSTALLED_APPS = [
-    'unfold', # <-- Debe ir antes de django.contrib.admin
+    'unfold',  # <-- Debe ir antes de django.contrib.admin
     'app_prevenapp.apps.AppPrevenappConfig',
     'django.contrib.admin',
     'django.contrib.auth',
@@ -53,15 +53,12 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'django.contrib.sites',
-    
+
     # Allauth
     'allauth',
     'allauth.account',
     'allauth.socialaccount',
-    'allauth.socialaccount.providers.google', # Descomenta cuando configures Google
-    
-    # Apps propias
- 
+    'allauth.socialaccount.providers.google',
 ]
 
 MIDDLEWARE = [
@@ -76,7 +73,6 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = 'pr_prevenapp.urls'
-# settings.py
 SOCIALACCOUNT_ADAPTER = 'app_prevenapp.adapters.MySocialAccountAdapter'
 
 SOCIALACCOUNT_PROVIDERS = {
@@ -92,7 +88,7 @@ SOCIALACCOUNT_PROVIDERS = {
         ],
         "AUTH_PARAMS": {
             "access_type": "online",
-            "prompt": "select_account", # Para que siempre pregunte con qué cuenta entrar
+            "prompt": "select_account",
         },
     }
 }
@@ -100,7 +96,7 @@ SOCIALACCOUNT_PROVIDERS = {
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [BASE_DIR / 'templates'], # Mejor usar ruta absoluta desde BASE_DIR
+        'DIRS': [BASE_DIR / 'templates'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -131,7 +127,7 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 # Internationalization
-LANGUAGE_CODE = 'es-co' # Cambiado a español - Colombia
+LANGUAGE_CODE = 'es-co'
 TIME_ZONE = 'America/Bogota'
 USE_I18N = True
 USE_TZ = True
@@ -140,18 +136,9 @@ USE_TZ = True
 STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / "static"]
 
-# Archivos multimedia (subidos por usuarios)
-STATIC_URL = 'static/'
-
-STATICFILES_DIRS = [
-    BASE_DIR / 'static',  # O la ruta correspondiente dentro de tu estructura 'src/static'
-]
 # Archivos multimedia
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / "media"
-
-# Email (Corregido el nombre de la variable a EMAIL_BACKEND)
-#EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
 AUTHENTICATION_BACKENDS = [
     'django.contrib.auth.backends.ModelBackend',
@@ -167,10 +154,9 @@ AUTH_USER_MODEL = 'app_prevenapp.Usuario'
 # ==========================================
 # CONFIGURACIÓN DE DJANGO UNFOLD
 # ==========================================
-# settings.py
 UNFOLD = {
     "DASHBOARD_CALLBACK": "app_prevenapp.dashboard.callback",
-    "STYLES": [  # <-- Esto debe ser una lista, no un diccionario
+    "STYLES": [
         lambda request: static("css/custom_admin.css"),
     ],
     "SITE_TITLE": "PrevenApp Admin",
@@ -179,7 +165,7 @@ UNFOLD = {
     "SITE_SYMBOL": "health_and_safety",
     "SHOW_HISTORY": True,
     "SHOW_VIEW_ON_SITE": True,
-    "THEME": "auto", 
+    "THEME": "auto",
     "COLORS": {
         "base": {
             "50": "oklch(98.5% .002 247.839)",

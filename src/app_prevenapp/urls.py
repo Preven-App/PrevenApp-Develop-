@@ -9,7 +9,7 @@ urlpatterns = [
     path('login/', views.login_view, name='login'),
     path('register/', views.register_view, name='register'),
     path('accounts/', include('allauth.urls')),
-    
+
     # Rutas de la Aplicación (Adolescentes y Público)
     path('servicios/', views.servicios_view, name='servicios'),
     path('estadisticas/', views.estadisticas, name='estadisticas'),
@@ -24,6 +24,7 @@ urlpatterns = [
     path('usuario/salas/<int:sala_id>/', views.salas_chat_usuario, name='detalle_sala_chat_usuario'),
     path('dashboard/usuario/', views.dashboard_usuario, name='dashboard_usuario'),
     path('chatbot/', views.chatbot_view, name='chatbot'),
+    path('api/chatbot/', views.chatbot_api_view, name='chatbot_api'),
 
     # Rutas del Profesional (Dashboard)
     path('dashboard/profesional/', views.dashboard_profesional, name='dashboard_profesional'),
@@ -31,7 +32,7 @@ urlpatterns = [
     path('dashboard/profesional/reportes/', views.reportes_profesional, name='reportes_profesional'),
     path('dashboard/profesional/reportes/nuevo/', views.crear_reporte, name='crear_reporte'),
     path('dashboard/profesional/recursos/', views.recursos_profesional, name='recursos_profesional'),
-    
+
     # Horarios
     path('dashboard/profesional/horario/', views.configurar_horario, name='configurar_horario'),
     path('dashboard/profesional/mis-horarios/', views.ver_horarios, name='ver_horarios'),
