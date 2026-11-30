@@ -52,6 +52,9 @@
                     <a href="{% url 'recursos' %}"><i class="fa-solid fa-book-open"></i> Recursos</a>
                 </li>
                 <li>
+                    <a href="{% url 'mis_favoritos' %}"><i class="fa-solid fa-heart"></i> Mis Favoritos</a>
+                </li>
+                <li>
                     <a href="{% url 'chatbot' %}"><i class="fa-solid fa-robot"></i> Asistente Virtual</a>
                 </li>
                 <li>
@@ -116,9 +119,9 @@
                 <i class="fa-solid fa-star banner-icon"></i>
             </div>
 
-            <!-- Tarjetas de Estadísticas (KPIs) - CORREGIDO -->
+            <!-- Tarjetas de Estadísticas (KPIs) -->
             <div class="stats-grid">
-                <div class="stat-card animate-up delay-1">
+                <a href="{% url 'citas' %}" class="stat-card animate-up delay-1" style="text-decoration: none; color: inherit; display: flex;">
                     <div class="stat-icon bg-blue">
                         <i class="fa-solid fa-calendar-day"></i>
                     </div>
@@ -126,8 +129,9 @@
                         <h3>Próximas Citas</h3>
                         <p class="stat-number">{{ citas_count }}</p>
                     </div>
-                </div>
-                <div class="stat-card animate-up delay-2">
+                </a>
+
+                <a href="{% url 'mis_favoritos' %}" class="stat-card animate-up delay-2" style="text-decoration: none; color: inherit; display: flex;">
                     <div class="stat-icon bg-pink">
                         <i class="fa-solid fa-heart"></i>
                     </div>
@@ -135,8 +139,9 @@
                         <h3>Favoritos</h3>
                         <p class="stat-number">{{ favoritos_count }}</p>
                     </div>
-                </div>
-                <a href="{% url 'salas_chat_usuario' %}" class="stat-card animate-up delay-3" style="text-decoration: none; color: inherit;">
+                </a>
+
+                <a href="{% url 'salas_chat_usuario' %}" class="stat-card animate-up delay-3" style="text-decoration: none; color: inherit; display: flex;">
                     <div class="stat-icon bg-green">
                         <i class="fa-solid fa-comment-dots"></i>
                     </div>
@@ -190,7 +195,6 @@
         <span>Ayuda Urgente</span>
     </a>
 
-    <!-- Script para ocultar los toasts automáticamente -->
     <script>
         document.addEventListener("DOMContentLoaded", function() {
             const toasts = document.querySelectorAll('.toast');

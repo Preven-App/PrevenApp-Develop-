@@ -257,3 +257,15 @@ class Reporte(models.Model):
     nivel_riesgo = models.CharField(max_length=45, null=True, blank=True)
     indicadores_seguimiento = models.TextField(null=True, blank=True)
     fecha = models.DateTimeField(null=True, blank=True)
+
+class TipFavorito(models.Model):
+    idTip_Favorito = models.AutoField(primary_key=True)
+    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, db_column='Usuario_idUsuario')
+    tip = models.ForeignKey(Tip, on_delete=models.CASCADE, db_column='Tip_idTip')
+    fecha_guardado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('usuario', 'tip') # Evita que un usuario guarde el mismo tip dos veces
+
+    def __str__(self):
+        return f"{self.usuario.username} - {self.tip.titulo}"
