@@ -1,0 +1,228 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Explorar Anónimamente - PrevenApp</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{% static 'css/styles.css' %}">
+    <style>
+        body {
+            background-color: #f8fafc;
+            font-family: 'Poppins', sans-serif;
+        }
+        .banner-anonimo {
+            background: linear-gradient(135deg, #7c3aed, #4f46e5);
+            color: white;
+            padding: 0.9rem 1.5rem;
+            text-align: center;
+            font-size: 0.95rem;
+            font-weight: 500;
+        }
+        .banner-anonimo a {
+            color: #fde68a;
+            font-weight: 600;
+            text-decoration: underline;
+            margin: 0 0.2rem;
+        }
+        .nav-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        .restriccion {
+            background: #fef3c7;
+            border-left: 5px solid #f59e0b;
+            padding: 1rem 1.25rem;
+            margin: 1.5rem 0;
+            border-radius: 10px;
+            font-size: 0.95rem;
+            color: #92400e;
+        }
+        .section-title {
+            font-size: 1.4rem;
+            font-weight: 600;
+            margin: 2.5rem 0 1rem;
+            color: #1e293b;
+        }
+        .cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 1.25rem;
+        }
+        .card {
+            background: white;
+            border-radius: 14px;
+            padding: 1.3rem;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.06);
+            transition: transform 0.2s;
+        }
+        .card:hover {
+            transform: translateY(-3px);
+        }
+        .card h3 {
+            font-size: 1.1rem;
+            margin-bottom: 0.5rem;
+            color: #1e293b;
+        }
+        .card p {
+            color: #64748b;
+            font-size: 0.9rem;
+            line-height: 1.5;
+        }
+        .card .tag {
+            display: inline-block;
+            margin-top: 0.7rem;
+            font-size: 0.78rem;
+            background: #ede9fe;
+            color: #6d28d9;
+            padding: 0.2rem 0.6rem;
+            border-radius: 20px;
+        }
+        .empty-msg {
+            color: #94a3b8;
+            font-style: italic;
+            padding: 1rem 0;
+        }
+        .cta-box {
+            margin: 4rem 0 2rem;
+            text-align: center;
+            background: white;
+            padding: 2.8rem 2rem;
+            border-radius: 18px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.05);
+        }
+        .btn-group {
+            margin-top: 1.5rem;
+            display: flex;
+            gap: 0.8rem;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Banner de modo anónimo -->
+    <div class="banner-anonimo">
+        Estás explorando de forma <strong>anónima</strong>.
+        <a href="{% url 'login' %}">Inicia sesión</a> o
+        <a href="{% url 'register' %}">crea una cuenta</a> para desbloquear todas las funciones.
+    </div>
+
+    <header class="navbar">
+        <div class="logo">
+            <i class="fa-solid fa-shield-heart"></i> Preven<span>App</span>
+        </div>
+        <div class="nav-actions">
+            <a href="{% url 'landing' %}" class="btn btn-secondary">
+                <i class="fa-solid fa-arrow-left"></i> Volver al inicio
+            </a>
+            <a href="{% url 'login' %}" class="btn btn-login">Iniciar Sesión</a>
+        </div>
+    </header>
+
+    <main style="max-width: 1100px; margin: 0 auto; padding: 1.5rem;">
+
+        <h1 style="font-size: 1.8rem; margin-bottom: 0.3rem;">Modo Anónimo</h1>
+        <p style="color: #64748b; margin-bottom: 1rem;">
+            Puedes consultar información confiable sin necesidad de registrarte.
+        </p>
+
+        <div class="restriccion">
+            <i class="fa-solid fa-circle-info"></i>
+            <strong>Funciones restringidas:</strong> No puedes chatear, agendar citas, guardar favoritos ni participar en actividades. Para usarlas necesitas una cuenta.
+        </div>
+
+        <!-- Tips -->
+        <h2 class="section-title">Tips recientes</h2>
+        <div class="cards-grid">
+            {% for tip in tips %}
+            <div class="card">
+                <h3>{{ tip.titulo }}</h3>
+                <p>{{ tip.contenido|truncatewords:22 }}</p>
+                {% if tip.categoria %}
+                <span class="tag">{{ tip.categoria.nombre }}</span>
+                {% endif %}
+            </div>
+            {% empty %}
+            <p class="empty-msg">No hay tips disponibles por el momento.</p>
+            {% endfor %}
+        </div>
+        {% if tips %}
+        <div style="margin-top: 1rem;">
+            <a href="{% url 'listar_tips' %}" class="btn btn-secondary">Ver todos los tips</a>
+        </div>
+        {% endif %}
+
+        <!-- Recursos -->
+        <h2 class="section-title">Recursos educativos</h2>
+        <div class="cards-grid">
+            {% for recurso in recursos %}
+            <div class="card">
+                <h3>{{ recurso.titulo }}</h3>
+                <p>{{ recurso.descripcion|truncatewords:20 }}</p>
+                {% if recurso.categoria %}
+                <span class="tag">{{ recurso.categoria.nombre }}</span>
+                {% endif %}
+            </div>
+            {% empty %}
+            <p class="empty-msg">No hay recursos disponibles por el momento.</p>
+            {% endfor %}
+        </div>
+        {% if recursos %}
+        <div style="margin-top: 1rem;">
+            <a href="{% url 'recursos' %}" class="btn btn-secondary">Ver todos los recursos</a>
+        </div>
+        {% endif %}
+
+        <!-- Servicios -->
+        <h2 class="section-title">Servicios de orientación</h2>
+        <div class="cards-grid">
+            {% for servicio in servicios %}
+            <div class="card">
+                <h3>{{ servicio.nombre }}</h3>
+                <p>{{ servicio.descripcion|truncatewords:20 }}</p>
+                {% if servicio.tipo %}
+                <span class="tag">{{ servicio.tipo }}</span>
+                {% endif %}
+                {% if servicio.ubicacion %}
+                <p style="margin-top: 0.5rem; font-size: 0.85rem; color: #64748b;">
+                    <i class="fa-solid fa-location-dot"></i> {{ servicio.ubicacion }}
+                </p>
+                {% endif %}
+            </div>
+            {% empty %}
+            <p class="empty-msg">No hay servicios disponibles por el momento.</p>
+            {% endfor %}
+        </div>
+        {% if servicios %}
+        <div style="margin-top: 1rem;">
+            <a href="{% url 'servicios' %}" class="btn btn-secondary">Ver todos los servicios</a>
+        </div>
+        {% endif %}
+
+        <!-- Llamado a la acción -->
+        <div class="cta-box">
+            <h2 style="margin-bottom: 0.5rem;">¿Quieres más funciones?</h2>
+            <p style="color: #64748b; max-width: 480px; margin: 0 auto;">
+                Crea una cuenta gratis para chatear con profesionales, guardar favoritos, agendar citas y acceder a todas las herramientas.
+            </p>
+            <div class="btn-group">
+                <a href="{% url 'register' %}" class="btn btn-primary">Crear cuenta gratis</a>
+                <a href="{% url 'login' %}" class="btn btn-secondary">Ya tengo cuenta</a>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Botón de emergencia -->
+    <a href="#" class="btn-emergency" title="Atención Inmediata">
+        <i class="fa-solid fa-phone-volume"></i>
+        <span>Ayuda Urgente</span>
+    </a>
+
+</body>
+</html>

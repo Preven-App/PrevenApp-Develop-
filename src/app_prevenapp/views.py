@@ -148,12 +148,43 @@ def register_view(request):
 
     return render(request, 'app_prevenapp/login.html')
 
+def explorar_anonimo(request):
+    
+    
+    request.session['modo_anonimo'] = True
+    request.session['anonimo_id'] = f"anon_{timezone.now().timestamp()}"
+    
+    
+    if request.user.is_authenticated:
+        from django.contrib.auth import logout
+        logout(request)
+    
+    return redirect('dashboard_anonimo')
 
+def dashboard_anonimo(request):
+    """
+    Dashboard limitado para usuarios en modo anónimo.
+    Solo puede ver información general, tips, recursos y servicios.
+    """
+    if not request.session.get('modo_anonimo'):
+        return redirect('landing')
+
+    tips = Tip.objects.filter(estado='Aprobado').order_by('-fecha_creacion')[:6]
+    recursos = Recurso.objects.select_related('categoria').order_by('-idRecurso')[:6]
+    servicios = Servicio.objects.select_related('categoria').all()[:6]
+
+    context = {
+        'tips': tips,
+        'recursos': recursos,
+        'servicios': servicios,
+        'es_anonimo': True,
+    }
+    return render(request, 'app_prevenapp/dashboard_anonimo.html', context)
 # ==========================================
 # 2. VISTAS DE USUARIOS (ADOLESCENTES)
 # ==========================================
 
-@login_required
+
 def servicios_view(request):
     categoria = request.GET.get('categoria')
     query = request.GET.get('q')
@@ -211,7 +242,7 @@ def citas_view(request):
     return render(request, 'app_prevenapp/citas.html', {'citas': citas, 'profesionales': profesionales})
 
 
-@login_required
+
 def recursos_view(request):
     if request.method == 'POST':
         titulo = request.POST.get('titulo', '').strip()
@@ -304,7 +335,7 @@ def ajustes_view(request):
     return render(request, 'app_prevenapp/ajustes.html', {'usuario': usuario, 'contacto': contacto})
 
 
-@login_required
+
 def listar_tips_view(request):
     tips_aprobados = Tip.objects.filter(estado='Aprobado')
     return render(request, 'app_prevenapp/listar_tips.html', {'tips': tips_aprobados})

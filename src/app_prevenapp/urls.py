@@ -9,6 +9,7 @@ urlpatterns = [
     path('login/', views.login_view, name='login'),
     path('register/', views.register_view, name='register'),
     path('accounts/', include('allauth.urls')),
+    path('explorar-anonimo/', views.explorar_anonimo, name='explorar_anonimo'),
 
     # Rutas de la Aplicación (Adolescentes y Público)
     path('servicios/', views.servicios_view, name='servicios'),
@@ -25,6 +26,7 @@ urlpatterns = [
     path('dashboard/usuario/', views.dashboard_usuario, name='dashboard_usuario'),
     path('chatbot/', views.chatbot_view, name='chatbot'),
     path('api/chatbot/', views.chatbot_api_view, name='chatbot_api'),
+    path('dashboard/anonimo/', views.dashboard_anonimo, name='dashboard_anonimo'),
 
     # Rutas del Profesional (Dashboard)
     path('dashboard/profesional/', views.dashboard_profesional, name='dashboard_profesional'),
