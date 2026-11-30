@@ -1,0 +1,93 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agendar Próxima Cita - PrevenApp</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{% static 'css/dashboard_profesional.css' %}">
+    <link rel="stylesheet" href="{% static 'css/reportes_profesional.css' %}">
+</head>
+<body>
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <div class="logo">
+                <i class="fa-solid fa-shield-heart"></i> Preven<span>App</span>
+            </div>
+            <p class="role-badge">Profesional de la Salud</p>
+        </div>
+
+        <nav class="sidebar-nav">
+            <ul>
+                <li><a href="{% url 'dashboard_profesional' %}"><i class="fa-solid fa-chart-pie"></i> Resumen</a></li>
+                <li><a href="{% url 'ver_horarios' %}"><i class="fa-solid fa-calendar-days"></i> Mis Horarios</a></li>
+                <li><a href="{% url 'citas_profesional' %}"><i class="fa-solid fa-calendar-check"></i> Citas Recibidas</a></li>
+                <li><a href="{% url 'salas_chat' %}"><i class="fa-solid fa-comments"></i> Salas de Chat</a></li>
+                <li><a href="{% url 'lista_tips' %}"><i class="fa-solid fa-lightbulb"></i> Publicar Tips</a></li>
+                <li class="active"><a href="{% url 'reportes_profesional' %}"><i class="fa-solid fa-file-medical"></i> Reportes y Seguimiento</a></li>
+                <li><a href="{% url 'recursos_profesional' %}"><i class="fa-solid fa-book-open"></i> Recursos Educativos</a></li>
+                <li><a href="{% url 'perfil_profesional' %}"><i class="fa-solid fa-user-gear"></i> Mi Perfil</a></li>
+            </ul>
+        </nav>
+
+        <div class="sidebar-footer">
+            <a href="{% url 'account_logout' %}" class="logout-btn">
+                <i class="fa-solid fa-right-from-bracket"></i> Cerrar Sesión
+            </a>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <div class="dashboard-container">
+            <div class="page-header animate-up">
+                <div>
+                    <h1>Agendar Próxima Cita</h1>
+                    <p>Paciente: <strong>{{ paciente.nombres }} {{ paciente.apellidos }}</strong></p>
+                </div>
+                <a href="{% url 'reportes_profesional' %}" class="btn-action" style="text-decoration: none;">
+                    <i class="fa-solid fa-arrow-left"></i> Volver
+                </a>
+            </div>
+
+            {% if messages %}
+                {% for message in messages %}
+                    <div style="padding: 12px 16px; border-radius: 10px; margin-bottom: 16px; background: #FEF3C7; color: #92400E;">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+
+            <form method="POST" style="background: var(--white); padding: 24px; border-radius: 16px; border: 1px solid var(--border-color); max-width: 680px;">
+                {% csrf_token %}
+
+                <div style="margin-bottom: 16px;">
+                    <label for="id_motivo" style="display: block; font-weight: 500; margin-bottom: 6px;">Motivo de la cita *</label>
+                    <input type="text" id="id_motivo" name="motivo" required placeholder="Ej. Control de seguimiento" style="width: 100%; padding: 10px 12px; border: 1px solid #CBD5E1; border-radius: 8px;">
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+                    <div>
+                        <label for="id_fecha" style="display: block; font-weight: 500; margin-bottom: 6px;">Fecha *</label>
+                        <input type="date" id="id_fecha" name="fecha" value="{{ fecha_sugerida }}" required style="width: 100%; padding: 10px 12px; border: 1px solid #CBD5E1; border-radius: 8px;">
+                    </div>
+                    <div>
+                        <label for="id_hora" style="display: block; font-weight: 500; margin-bottom: 6px;">Hora *</label>
+                        <input type="time" id="id_hora" name="hora" required style="width: 100%; padding: 10px 12px; border: 1px solid #CBD5E1; border-radius: 8px;">
+                    </div>
+                </div>
+
+                <div style="margin-bottom: 20px;">
+                    <label for="id_notas" style="display: block; font-weight: 500; margin-bottom: 6px;">Notas adicionales</label>
+                    <textarea id="id_notas" name="notas" rows="3" placeholder="Indicaciones o recordatorios para la próxima sesión..." style="width: 100%; padding: 10px 12px; border: 1px solid #CBD5E1; border-radius: 8px;"></textarea>
+                </div>
+
+                <button type="submit" class="btn btn-primary">
+                    <i class="fa-solid fa-calendar-check"></i> Guardar Cita
+                </button>
+            </form>
+        </div>
+    </main>
+</body>
+</html>

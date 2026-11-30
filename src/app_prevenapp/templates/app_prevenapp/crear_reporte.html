@@ -66,7 +66,7 @@
                     <select name="usuario" id="id_usuario" class="form-select" required>
                         <option value="">Selecciona un paciente</option>
                         {% for paciente in pacientes %}
-                            <option value="{{ paciente.pk }}">{{ paciente.nombres }} {{ paciente.apellidos }} ({{ paciente.email|default:paciente.username }})</option>
+                            <option value="{{ paciente.pk }}" {% if paciente.pk == paciente_preseleccionado %}selected{% endif %}>{{ paciente.nombres }} {{ paciente.apellidos }} ({{ paciente.email|default:paciente.username }})</option>
                         {% endfor %}
                     </select>
                 </div>
