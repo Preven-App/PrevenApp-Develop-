@@ -8,9 +8,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="{% static 'css/dashboard_profesional.css' %}">
-    <!-- Usaremos el mismo CSS del profesional como base, y este para detalles del usuario -->
     <link rel="stylesheet" href="{% static 'css/dashboard_usuario.css' %}">
-    <link rel="stylesheet" href="{% static 'css/chatbot_flotante.css' %}">
 </head>
 <body>
 
@@ -58,14 +56,14 @@
 
     <!-- CONTENIDO PRINCIPAL -->
     <main class="main-content">
-        
+
         <!-- BARRA SUPERIOR (TOPBAR) -->
         <header class="topbar">
             <div class="search-bar">
                 <i class="fa-solid fa-search"></i>
                 <input type="text" placeholder="Buscar recursos, servicios...">
             </div>
-            
+
             <div class="user-profile">
                 <div class="notifications">
                     <i class="fa-regular fa-bell"></i>
@@ -95,7 +93,7 @@
 
         <!-- ÁREA DE TRABAJO (DASHBOARD) -->
         <div class="dashboard-container">
-            
+
             <!-- Banner de Bienvenida -->
             <div class="welcome-banner animate-up" style="background: linear-gradient(135deg, #EC4899 0%, #8B5CF6 100%);">
                 <div>
@@ -139,13 +137,13 @@
             <!-- Acciones Principales -->
             <h2 class="section-title animate-up delay-3">¿Qué necesitas hoy?</h2>
             <div class="actions-grid">
-                
+
                 <a href="{% url 'servicios' %}" class="action-card animate-up delay-4">
                     <i class="fa-solid fa-hand-holding-heart" style="color: #F59E0B;"></i>
                     <h3>Buscar Ayuda</h3>
                     <p>Encuentra servicios de salud y líneas de apoyo.</p>
                 </a>
-                
+
                 <a href="{% url 'recursos' %}" class="action-card animate-up delay-4">
                     <i class="fa-solid fa-book-medical" style="color: #3B82F6;"></i>
                     <h3>Aprender</h3>
@@ -178,41 +176,6 @@
         <i class="fa-solid fa-phone-volume"></i>
         <span>Ayuda Urgente</span>
     </a>
-
-    <!-- LOGO / CHATBOT FLOTANTE DE IA -->
-    <button type="button" id="ai-fab-btn" class="ai-fab-btn" title="Asistente Virtual IA">
-        <i class="fa-solid fa-robot"></i>
-    </button>
-
-    <div id="ai-chat-widget" class="ai-chat-widget" aria-live="polite">
-        <div class="ai-chat-header">
-            <div class="ai-chat-title">
-                <i class="fa-solid fa-sparkles"></i>
-                <div>
-                    <h3>Asistente PrevenApp</h3>
-                    <span>IA de apoyo en línea</span>
-                </div>
-            </div>
-            <button type="button" id="ai-close-btn" class="ai-close-btn" title="Cerrar">
-                <i class="fa-solid fa-xmark"></i>
-            </button>
-        </div>
-
-        <div id="ai-chat-messages" class="ai-chat-messages">
-            <div class="ai-msg bot">
-                ¡Hola! Soy tu asistente virtual. ¿En qué te puedo ayudar hoy?
-            </div>
-        </div>
-
-        <form id="ai-chat-form" class="ai-chat-form" data-endpoint="{% url 'chatbot_api' %}">
-            <input type="text" id="ai-chat-input" placeholder="Escribe tu duda..." autocomplete="off" required>
-            <button type="submit" class="ai-send-btn" title="Enviar">
-                <i class="fa-solid fa-paper-plane"></i>
-            </button>
-        </form>
-    </div>
-
-    <script src="{% static 'js/chatbot_flotante.js' %}"></script>
 
 </body>
 </html>
