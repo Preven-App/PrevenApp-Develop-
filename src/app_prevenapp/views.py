@@ -53,8 +53,9 @@ def landing_page(request):
 
 def login_view(request):
     if request.method == 'POST':
-        login_input = request.POST.get('email')
+        login_input = request.POST.get('email', '').strip()
         password = request.POST.get('password')
+        selected_role = request.POST.get('role_tab', 'usuario').strip().lower()
 
         user = authenticate(request, username=login_input, password=password)
 
@@ -66,25 +67,33 @@ def login_view(request):
             except Exception:
                 pass
 
-        if user is not None:
+        role_name = (user.rol.nombre or '').strip().lower() if user and user.rol else ''
+        role_matches = {
+            'usuario': role_name in ('adolescente', 'usuario') and not user.is_staff and not user.is_superuser if user else False,
+            'profesional': role_name == 'profesional' and not user.is_staff and not user.is_superuser if user else False,
+            'admin': bool(user and (user.is_staff or user.is_superuser)),
+        }.get(selected_role, False)
+
+        if user is not None and role_matches:
             login(request, user)
 
             if user.is_superuser or user.is_staff:
                 return redirect('/admin/')
-            elif user.rol and user.rol.nombre.lower() in ['administrador', 'admin']:
-                if user.is_staff:
-                    return redirect('/admin/')
-                else:
-                    messages.error(request, 'Tienes rol de Admin, pero no permisos de Staff.')
-                    return redirect('login')
-            elif user.rol and user.rol.nombre.lower() == 'profesional':
+            elif selected_role == 'profesional':
                 return redirect('dashboard_profesional')
             else:
                 messages.success(request, f'¡Bienvenido a tu espacio seguro, {user.nombres}!')
                 return redirect('dashboard_usuario')
         else:
-            messages.error(request, 'Usuario, correo o contraseña incorrectos. Intenta de nuevo.')
-            return redirect('login')
+            messages.error(request, 'No se pudo iniciar sesión. Verifica el usuario, la contraseña y el tipo de cuenta.')
+            return render(
+                request,
+                'app_prevenapp/login.html',
+                {
+                    'login_email': login_input,
+                    'login_role': selected_role if selected_role in ('usuario', 'profesional', 'admin') else 'usuario',
+                },
+            )
 
     return render(request, 'app_prevenapp/login.html')
 

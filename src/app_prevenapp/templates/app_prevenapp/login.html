@@ -148,19 +148,19 @@
 
                 <!-- Selector de Roles (Pestañas) -->
                 <div class="role-tabs">
-                    <input type="radio" name="role_tab" id="tab-user" checked>
+                    <input type="radio" name="role_tab" id="tab-user" value="usuario" {% if not login_role or login_role == 'usuario' %}checked{% endif %}>
                     <label for="tab-user">Usuario</label>
 
-                    <input type="radio" name="role_tab" id="tab-pro">
+                    <input type="radio" name="role_tab" id="tab-pro" value="profesional" {% if login_role == 'profesional' %}checked{% endif %}>
                     <label for="tab-pro">Profesional</label>
 
-                    <input type="radio" name="role_tab" id="tab-admin">
+                    <input type="radio" name="role_tab" id="tab-admin" value="admin" {% if login_role == 'admin' %}checked{% endif %}>
                     <label for="tab-admin">Admin</label>
                 </div>
 
                 <div class="input-group">
                     <i class="fa-regular fa-envelope"></i>
-                    <input type="text" name="email" placeholder="Correo o Usuario" required>
+                    <input type="text" name="email" placeholder="Correo o Usuario" value="{{ login_email|default:'' }}" required>
                 </div>
 
                 <div class="input-group">
@@ -178,12 +178,12 @@
 
                 <button type="submit" class="btn-main">Iniciar Sesión</button>
 
-                <div class="divider">
-                    <span>o continúa con</span>
-                </div>
+                <div class="google-login-option" id="googleLoginOption" {% if login_role and login_role != 'usuario' %}hidden{% endif %}>
+                    <div class="divider">
+                        <span>o continúa con</span>
+                    </div>
 
-                <!-- Botón de Google Corregido -->
-<a href="{% provider_login_url 'google' process='login' %}" class="btn-google">
+                    <a href="{% provider_login_url 'google' process='login' %}" class="btn-google">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="20px" height="20px">
                         <path fill="#FFC107" d="M43.611,20.083H42V20H24v8h11.303c-1.649,4.657-6.08,8-11.303,8c-6.627,0-12-5.373-12-12c0-6.627,5.373-12,12-12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C12.955,4,4,12.955,4,24c0,11.045,8.955,20,20,20c11.045,0,20-8.955,20-20C44,22.659,43.862,21.35,43.611,20.083z"/>
                         <path fill="#FF3D00" d="M6.306,14.691l6.571,4.819C14.655,15.108,18.961,12,24,12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C16.318,4,9.656,8.337,6.306,14.691z"/>
@@ -191,7 +191,8 @@
                         <path fill="#1976D2" d="M43.611,20.083H42V20H24v8h11.303c-0.792,2.237-2.231,4.166-4.087,5.571c0.001-0.001,0.002-0.001,0.003-0.002l6.19,5.238C36.971,39.205,44,34,44,24C44,22.659,43.862,21.35,43.611,20.083z"/>
                     </svg>
                     <span>Continuar con Google</span>
-                </a>
+                    </a>
+                </div>
 
                 <div class="mobile-toggle">
                     ¿No tienes cuenta? <a href="#" onclick="togglePanel(); return false;">Regístrate</a>
@@ -274,6 +275,15 @@
         document.addEventListener("DOMContentLoaded", function() {
             // Ejecutamos la función al cargar la página para que deshabilite los campos ocultos desde el principio
             toggleFields(); 
+
+            const googleLoginOption = document.getElementById('googleLoginOption');
+            const loginRoleOptions = document.querySelectorAll('input[name="role_tab"]');
+            function updateGoogleLoginOption() {
+                const selectedRole = document.querySelector('input[name="role_tab"]:checked');
+                googleLoginOption.hidden = !selectedRole || selectedRole.value !== 'usuario';
+            }
+            loginRoleOptions.forEach(option => option.addEventListener('change', updateGoogleLoginOption));
+            updateGoogleLoginOption();
 
             const toasts = document.querySelectorAll('.toast');
             toasts.forEach(toast => {
