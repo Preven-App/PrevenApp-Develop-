@@ -17,7 +17,7 @@ from django.views.decorators.http import require_POST
 from .models import (
     Categoria, Cita, ContactoEmergencia, Especialidad, Profesional,
     Recurso, RecursoFavorito, Rol, Tip, Usuario, Reporte, HorarioProfesional,
-    Chat, Mensaje, SalaChat, UsuarioChat, Servicio, TipFavorito
+    Chat, Mensaje, SalaChat, UsuarioChat, Servicio, TipFavorito, Notificacion
 )
 
 SYSTEM_PROMPT_PREVENAPP = (
@@ -615,7 +615,8 @@ def crear_tip(request):
                 fecha=fecha,
                 estado='Pendiente'
             )
-            messages.success(request, '¡Tip publicado correctamente!')
+
+            messages.success(request, '¡Tip enviado para aprobación!')
             return redirect('lista_tips')
 
     return render(request, 'app_prevenapp/crear_tip.html', {'categorias': categorias})
@@ -696,6 +697,20 @@ def _procesar_vista_sala_chat(request, sala_id, template_name, url_detalle_name,
             fecha=timezone.now()
         )
         _obtener_o_crear_chat_de_sala(nueva_sala, request.user)
+
+        # 🔴 CREAR NOTIFICACIONES PARA TODOS LOS ADOLESCENTES
+        adolescentes = Usuario.objects.filter(rol__nombre__iexact='Adolescente')
+        notificaciones = [
+            Notificacion(
+                usuario=adol,
+                titulo="Nueva Sala de Chat",
+                mensaje=f"Se ha abierto la sala '{tema}'. ¡Únete para conversar!",
+                tipo='chat',
+                url_destino=f'/salas/{nueva_sala.idSala_chat}/'
+            ) for adol in adolescentes
+        ]
+        Notificacion.objects.bulk_create(notificaciones)
+
         messages.success(request, 'Sala creada correctamente.')
         return redirect(url_detalle_name, sala_id=nueva_sala.idSala_chat)
 
@@ -813,10 +828,27 @@ def citas_profesional(request):
         if cita:
             if accion == 'confirmar':
                 cita.estado = 'Confirmada'
+                # 🔴 CREAR NOTIFICACIÓN
+                Notificacion.objects.create(
+                    usuario=cita.usuario,
+                    titulo="Cita Confirmada",
+                    mensaje=f"Tu cita para '{cita.motivo}' ha sido confirmada para el {cita.fecha} a las {cita.hora}.",
+                    tipo='cita',
+                    url_destino='/citas/'
+                )
                 messages.success(request, 'Cita confirmada exitosamente.')
             elif accion == 'cancelar':
                 cita.estado = 'Cancelada'
+                # 🔴 CREAR NOTIFICACIÓN
+                Notificacion.objects.create(
+                    usuario=cita.usuario,
+                    titulo="Cita Cancelada",
+                    mensaje=f"Lo sentimos, tu cita para '{cita.motivo}' ha sido cancelada. Por favor, agenda una nueva.",
+                    tipo='cita',
+                    url_destino='/citas/'
+                )
                 messages.warning(request, 'Cita cancelada.')
+            
             cita.save()
         return redirect('citas_profesional')
 
@@ -824,7 +856,6 @@ def citas_profesional(request):
     citas = Cita.objects.filter(profesional=profesional).select_related('usuario').order_by('estado', '-fecha', '-hora')
     
     return render(request, 'app_prevenapp/citas_profesional.html', {'citas': citas})
-    return render(request, 'app_prevenapp/chatbot.html')
 
 
 def _obtener_modelo_groq(api_key):
@@ -969,3 +1000,18 @@ def mis_favoritos_view(request):
         'favoritos_recursos': favoritos_recursos,
     }
     return render(request, 'app_prevenapp/mis_favoritos.html', context)
+
+
+@login_required
+def marcar_notificaciones_leidas(request):
+    if request.method == 'POST':
+        Notificacion.objects.filter(usuario=request.user, leida=False).update(leida=True)
+        return JsonResponse({'status': 'ok'})
+    return JsonResponse({'status': 'error'}, status=400)
+
+
+@login_required
+@require_POST
+def limpiar_notificaciones(request):
+    eliminadas, _ = Notificacion.objects.filter(usuario=request.user).delete()
+    return JsonResponse({'status': 'ok', 'eliminadas': eliminadas})

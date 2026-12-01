@@ -136,7 +136,39 @@ class Tip(models.Model):
     estado = models.CharField(max_length=20, choices=ESTADOS, default='Pendiente')
     fecha_creacion = models.DateTimeField(auto_now_add=True, null=True, blank=True)
     fecha = models.DateField(null=True, blank=True)
+    def save(self, *args, **kwargs):
+        # 1. Verificamos si el Tip ya existe en la base de datos
+        is_new = self.pk is None
+        estado_anterior = None
+        
+        if not is_new:
+            # Buscamos cómo estaba el estado antes de guardar
+            try:
+                estado_anterior = Tip.objects.get(pk=self.pk).estado
+            except Tip.DoesNotExist:
+                pass
 
+        # 2. Guardamos el Tip normalmente
+        super().save(*args, **kwargs)
+
+        # 3. Si el estado cambió a 'Aprobado', creamos las notificaciones
+        if not is_new and estado_anterior != 'Aprobado' and self.estado == 'Aprobado':
+            from .models import Usuario, Notificacion # Importación local para evitar ciclos
+            
+            adolescentes = Usuario.objects.filter(rol__nombre__iexact='Adolescente')
+            notificaciones = [
+                Notificacion(
+                    usuario=adol,
+                    titulo="Nuevo Consejo Disponible",
+                    mensaje=f"El profesional {self.autor.nombres} ha publicado un nuevo tip: '{self.titulo}'.",
+                    tipo='recurso',
+                    url_destino='/recursos/'
+                ) for adol in adolescentes
+            ]
+            Notificacion.objects.bulk_create(notificaciones)
+
+    def __str__(self):
+        return f"{self.titulo} ({self.estado})"
     def __str__(self):
         return f"{self.titulo} ({self.estado})"
 
@@ -269,3 +301,20 @@ class TipFavorito(models.Model):
 
     def __str__(self):
         return f"{self.usuario.username} - {self.tip.titulo}"
+    
+class Notificacion(models.Model):
+    TIPOS = [
+        ('cita', 'Cita'),
+        ('chat', 'Chat'),
+        ('recurso', 'Recurso'),
+    ]
+    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name='notificaciones')
+    titulo = models.CharField(max_length=100)
+    mensaje = models.TextField()
+    tipo = models.CharField(max_length=20, choices=TIPOS)
+    leida = models.BooleanField(default=False)
+    fecha_creacion = models.DateTimeField(auto_now_add=True)
+    url_destino = models.CharField(max_length=200, null=True, blank=True) # Para saber a dónde ir al hacer clic
+
+    def __str__(self):
+        return f"{self.usuario.username} - {self.titulo}"
