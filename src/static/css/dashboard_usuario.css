@@ -2,6 +2,116 @@
 .bg-pink { background: #FDF2F8; color: #EC4899; }
 .role-badge.bg-pink { background: #FCE7F3; color: #BE185D; }
 
+.user-sidebar {
+    transition: width 0.3s ease;
+}
+
+.user-sidebar .sidebar-header {
+    position: relative;
+    padding-top: 64px;
+}
+
+.sidebar-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 42px;
+    width: 42px;
+    height: 42px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-dark);
+    cursor: pointer;
+    font-size: 1.2rem;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.user-sidebar .sidebar-toggle {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+}
+
+.sidebar-toggle:hover {
+    background-color: #F1F5F9;
+    color: var(--primary-color);
+}
+
+.sidebar-collapsed .user-sidebar {
+    width: 80px;
+}
+
+.sidebar-collapsed .main-content {
+    margin-left: 80px;
+}
+
+.sidebar-collapsed .user-sidebar .sidebar-header {
+    padding-right: 8px;
+    padding-left: 8px;
+}
+
+.sidebar-collapsed .user-sidebar .sidebar-brand-text,
+.sidebar-collapsed .user-sidebar .role-badge,
+.sidebar-collapsed .user-sidebar .sidebar-link-label,
+.sidebar-collapsed .user-sidebar .logout-label {
+    display: none;
+}
+
+.sidebar-collapsed .user-sidebar .sidebar-nav a {
+    justify-content: center;
+    gap: 0;
+    padding: 15px 10px;
+}
+
+.sidebar-collapsed .user-sidebar .sidebar-nav a i {
+    width: auto;
+    margin: 0;
+    font-size: 1.35rem;
+}
+
+.sidebar-collapsed .user-sidebar .sidebar-footer .logout-btn {
+    justify-content: center;
+    padding: 10px 0;
+}
+
+@media (max-width: 1024px) {
+    body:not(.sidebar-collapsed) .user-sidebar {
+        width: 280px;
+    }
+
+    body:not(.sidebar-collapsed) .main-content {
+        margin-left: 280px;
+    }
+
+    body:not(.sidebar-collapsed) .user-sidebar .sidebar-header .sidebar-brand-text,
+    body:not(.sidebar-collapsed) .user-sidebar .sidebar-header .role-badge,
+    body:not(.sidebar-collapsed) .user-sidebar .sidebar-nav .sidebar-link-label,
+    body:not(.sidebar-collapsed) .user-sidebar .sidebar-footer .logout-label {
+        display: inline-block;
+    }
+
+    body:not(.sidebar-collapsed) .user-sidebar .sidebar-header .sidebar-brand-text span {
+        display: inline;
+    }
+
+    body:not(.sidebar-collapsed) .user-sidebar .sidebar-nav a {
+        justify-content: flex-start;
+        gap: 15px;
+        padding: 14px 20px;
+    }
+
+    body:not(.sidebar-collapsed) .user-sidebar .sidebar-nav a i {
+        width: 25px;
+        font-size: 1.2rem;
+    }
+
+    body:not(.sidebar-collapsed) .user-sidebar .sidebar-footer .logout-btn {
+        justify-content: flex-start;
+        padding: 10px;
+    }
+}
+
 .avatar.bg-pink {
     background: linear-gradient(135deg, #EC4899, #8B5CF6);
     color: white;
@@ -49,6 +159,14 @@
 
 /* Responsive para el botón en móviles */
 @media (max-width: 768px) {
+    body:not(.sidebar-collapsed) .main-content {
+        margin-left: 0;
+    }
+
+    body:not(.sidebar-collapsed) .user-sidebar {
+        box-shadow: 2px 0 16px rgba(0, 0, 0, 0.15);
+    }
+
     .btn-emergency span {
         display: none; /* En móviles, solo se ve el icono para no estorbar */
     }
@@ -57,5 +175,14 @@
         border-radius: 50%;
         bottom: 20px;
         right: 20px;
+    }
+
+    .topbar {
+        justify-content: space-between;
+        gap: 12px;
+    }
+
+    .user-profile {
+        gap: 12px;
     }
 }

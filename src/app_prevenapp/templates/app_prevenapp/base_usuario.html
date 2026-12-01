@@ -28,10 +28,21 @@
     {% endif %}
 
     <!-- BARRA LATERAL (SIDEBAR) -->
-    <aside class="sidebar">
+    <aside class="sidebar user-sidebar" id="sidebar">
         <div class="sidebar-header">
+            <button
+                type="button"
+                class="sidebar-toggle"
+                id="sidebarToggle"
+                aria-controls="sidebar"
+                aria-expanded="true"
+                aria-label="Contraer menú lateral"
+                title="Contraer menú lateral">
+                <i class="fa-solid fa-angles-left" aria-hidden="true"></i>
+            </button>
             <div class="logo">
-                <i class="fa-solid fa-shield-heart"></i> Preven<span>App</span>
+                <i class="fa-solid fa-shield-heart"></i>
+                <span class="sidebar-brand-text">Preven<span>App</span></span>
             </div>
             <p class="role-badge bg-pink">Mi Espacio</p>
         </div>
@@ -39,35 +50,35 @@
         <nav class="sidebar-nav">
             <ul>
                 <li class="{% if request.resolver_match.url_name == 'dashboard_usuario' %}active{% endif %}">
-                    <a href="{% url 'dashboard_usuario' %}"><i class="fa-solid fa-house"></i> Inicio</a>
+                    <a href="{% url 'dashboard_usuario' %}" aria-label="Inicio" title="Inicio"><i class="fa-solid fa-house"></i><span class="sidebar-link-label">Inicio</span></a>
                 </li>
                 <li class="{% if request.resolver_match.url_name == 'servicios' %}active{% endif %}">
-                    <a href="{% url 'servicios' %}"><i class="fa-solid fa-hand-holding-heart"></i> Servicios</a>
+                    <a href="{% url 'servicios' %}" aria-label="Servicios" title="Servicios"><i class="fa-solid fa-hand-holding-heart"></i><span class="sidebar-link-label">Servicios</span></a>
                 </li>
                 <li class="{% if request.resolver_match.url_name == 'citas' %}active{% endif %}">
-                    <a href="{% url 'citas' %}"><i class="fa-solid fa-calendar-check"></i> Mis Citas</a>
+                    <a href="{% url 'citas' %}" aria-label="Mis Citas" title="Mis Citas"><i class="fa-solid fa-calendar-check"></i><span class="sidebar-link-label">Mis Citas</span></a>
                 </li>
                 <li class="{% if request.resolver_match.url_name == 'salas_chat_usuario' %}active{% endif %}">
-                    <a href="{% url 'salas_chat_usuario' %}"><i class="fa-solid fa-comments"></i> Salas de Chat</a>
+                    <a href="{% url 'salas_chat_usuario' %}" aria-label="Salas de Chat" title="Salas de Chat"><i class="fa-solid fa-comments"></i><span class="sidebar-link-label">Salas de Chat</span></a>
                 </li>
                 <li class="{% if request.resolver_match.url_name == 'recursos' %}active{% endif %}">
-                    <a href="{% url 'recursos' %}"><i class="fa-solid fa-book-open"></i> Recursos</a>
+                    <a href="{% url 'recursos' %}" aria-label="Recursos" title="Recursos"><i class="fa-solid fa-book-open"></i><span class="sidebar-link-label">Recursos</span></a>
                 </li>
                 <li class="{% if request.resolver_match.url_name == 'mis_favoritos' %}active{% endif %}">
-                    <a href="{% url 'mis_favoritos' %}"><i class="fa-solid fa-heart"></i> Mis Favoritos</a>
+                    <a href="{% url 'mis_favoritos' %}" aria-label="Mis Favoritos" title="Mis Favoritos"><i class="fa-solid fa-heart"></i><span class="sidebar-link-label">Mis Favoritos</span></a>
                 </li>
                 <li class="{% if request.resolver_match.url_name == 'chatbot' %}active{% endif %}">
-                    <a href="{% url 'chatbot' %}"><i class="fa-solid fa-robot"></i> Asistente Virtual</a>
+                    <a href="{% url 'chatbot' %}" aria-label="Asistente Virtual" title="Asistente Virtual"><i class="fa-solid fa-robot"></i><span class="sidebar-link-label">Asistente Virtual</span></a>
                 </li>
                 <li class="{% if request.resolver_match.url_name == 'ajustes' %}active{% endif %}">
-                    <a href="{% url 'ajustes' %}"><i class="fa-solid fa-user-gear"></i> Mi Perfil</a>
+                    <a href="{% url 'ajustes' %}" aria-label="Mi Perfil" title="Mi Perfil"><i class="fa-solid fa-user-gear"></i><span class="sidebar-link-label">Mi Perfil</span></a>
                 </li>
             </ul>
         </nav>
 
         <div class="sidebar-footer">
-            <a href="{% url 'account_logout' %}" class="logout-btn">
-                <i class="fa-solid fa-right-from-bracket"></i> Cerrar Sesión
+            <a href="{% url 'account_logout' %}" class="logout-btn" aria-label="Cerrar Sesión" title="Cerrar Sesión">
+                <i class="fa-solid fa-right-from-bracket"></i><span class="logout-label">Cerrar Sesión</span>
             </a>
         </div>
     </aside>
@@ -243,6 +254,38 @@
             }
             return cookieValue;
         }
+
+        (() => {
+            const sidebarToggle = document.getElementById('sidebarToggle');
+            const toggleIcon = sidebarToggle && sidebarToggle.querySelector('i');
+            if (!sidebarToggle || !toggleIcon) return;
+            const sidebarStateKey = 'prevenappSidebarCollapsed';
+            const compactLayout = window.matchMedia('(max-width: 1024px)');
+
+            function setSidebarCollapsed(isCollapsed) {
+                document.body.classList.toggle('sidebar-collapsed', isCollapsed);
+                const label = isCollapsed ? 'Expandir menú lateral' : 'Contraer menú lateral';
+                sidebarToggle.setAttribute('aria-expanded', String(!isCollapsed));
+                sidebarToggle.setAttribute('aria-label', label);
+                sidebarToggle.title = label;
+                toggleIcon.classList.toggle('fa-angles-right', isCollapsed);
+                toggleIcon.classList.toggle('fa-angles-left', !isCollapsed);
+            }
+
+            sidebarToggle.addEventListener('click', function() {
+                const isCollapsed = !document.body.classList.contains('sidebar-collapsed');
+                setSidebarCollapsed(isCollapsed);
+                localStorage.setItem(sidebarStateKey, String(isCollapsed));
+            });
+
+            const savedSidebarState = localStorage.getItem(sidebarStateKey);
+            setSidebarCollapsed(savedSidebarState === null ? compactLayout.matches : savedSidebarState === 'true');
+            compactLayout.addEventListener('change', function(event) {
+                if (localStorage.getItem(sidebarStateKey) === null) {
+                    setSidebarCollapsed(event.matches);
+                }
+            });
+        })();
     </script>
 
     <!-- BLOQUE PARA SCRIPTS ESPECÍFICOS DE CADA PÁGINA -->
