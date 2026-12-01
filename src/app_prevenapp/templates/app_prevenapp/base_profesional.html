@@ -1,0 +1,101 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Panel Profesional - PrevenApp{% endblock %}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{% static 'css/dashboard_profesional.css' %}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    {% if messages %}
+    <div id="toast-container">
+        {% for message in messages %}
+            <div class="toast {% if message.tags == 'error' %}toast-error{% else %}toast-success{% endif %}">
+                <i class="fa-solid {% if message.tags == 'error' %}fa-circle-exclamation{% else %}fa-circle-check{% endif %}"></i>
+                <span>{{ message }}</span>
+            </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <div class="logo">
+                <i class="fa-solid fa-shield-heart"></i> Preven<span>App</span>
+            </div>
+            <p class="role-badge">Profesional de la Salud</p>
+        </div>
+
+        <nav class="sidebar-nav">
+            <ul>
+                <li class="{% if request.resolver_match.url_name == 'dashboard_profesional' %}active{% endif %}">
+                    <a href="{% url 'dashboard_profesional' %}"><i class="fa-solid fa-chart-pie"></i> Resumen</a>
+                </li>
+                <li class="{% if request.resolver_match.url_name == 'ver_horarios' or request.resolver_match.url_name == 'configurar_horario' %}active{% endif %}">
+                    <a href="{% url 'ver_horarios' %}"><i class="fa-solid fa-calendar-days"></i> Mis Horarios</a>
+                </li>
+                <li class="{% if request.resolver_match.url_name == 'salas_chat' or request.resolver_match.url_name == 'detalle_sala_chat' %}active{% endif %}">
+                    <a href="{% url 'salas_chat' %}"><i class="fa-solid fa-comments"></i> Salas de Chat</a>
+                </li>
+                <li class="{% if request.resolver_match.url_name == 'crear_tip' or request.resolver_match.url_name == 'registrar_tip' or request.resolver_match.url_name == 'lista_tips' or request.resolver_match.url_name == 'editar_tip' %}active{% endif %}">
+                    <a href="{% url 'lista_tips' %}"><i class="fa-solid fa-lightbulb"></i> Publicar Tips</a>
+                </li>
+                <li class="{% if request.resolver_match.url_name == 'reportes_profesional' or request.resolver_match.url_name == 'crear_reporte' or request.resolver_match.url_name == 'historial_paciente' or request.resolver_match.url_name == 'agendar_cita_paciente' %}active{% endif %}">
+                    <a href="{% url 'reportes_profesional' %}"><i class="fa-solid fa-file-medical"></i> Reportes y Seguimiento</a>
+                </li>
+                <li class="{% if request.resolver_match.url_name == 'citas_profesional' %}active{% endif %}">
+                    <a href="{% url 'citas_profesional' %}"><i class="fa-solid fa-calendar-check"></i> Citas Recibidas</a>
+                </li>
+                <li class="{% if request.resolver_match.url_name == 'recursos_profesional' %}active{% endif %}">
+                    <a href="{% url 'recursos_profesional' %}"><i class="fa-solid fa-book-open"></i> Recursos Educativos</a>
+                </li>
+                <li class="{% if request.resolver_match.url_name == 'perfil_profesional' %}active{% endif %}">
+                    <a href="{% url 'perfil_profesional' %}"><i class="fa-solid fa-user-gear"></i> Mi Perfil</a>
+                </li>
+  
+            </ul>
+        </nav>
+
+        <div class="sidebar-footer">
+            <a href="{% url 'account_logout' %}" class="logout-btn">
+                <i class="fa-solid fa-right-from-bracket"></i> Cerrar Sesión
+            </a>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <header class="topbar">
+            <div class="search-bar">
+                <i class="fa-solid fa-search"></i>
+                <input type="text" placeholder="{% block search_placeholder %}Buscar paciente, recurso o reporte...{% endblock %}">
+            </div>
+            <div class="user-profile">
+                <div class="notifications">
+                    <i class="fa-regular fa-bell"></i>
+                    <span class="badge">3</span>
+                </div>
+                <a href="{% url 'perfil_profesional' %}" class="profile-info" style="text-decoration: none; color: inherit;">
+                    <div class="text">
+                        <span class="name">{{ request.user.nombres }} {{ request.user.apellidos }}</span>
+                        <span class="specialty">{{ request.user.profesional.especialidad.nombre|default:"Profesional" }}</span>
+                    </div>
+                    <div class="avatar">
+                        {% if request.user.foto_perfil %}
+                            <img src="{{ request.user.foto_perfil.url }}" alt="Avatar" style="width: 100%; height: 100%; object-fit: cover; border-radius: 50%;">
+                        {% else %}
+                            <i class="fa-solid fa-user-doctor"></i>
+                        {% endif %}
+                    </div>
+                </a>
+            </div>
+        </header>
+
+        {% block content %}{% endblock %}
+    </main>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

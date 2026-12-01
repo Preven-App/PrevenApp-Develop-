@@ -1,46 +1,14 @@
+{% extends 'app_prevenapp/base_profesional.html' %}
 {% load static %}
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Agendar Próxima Cita - PrevenApp</title>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="{% static 'css/dashboard_profesional.css' %}">
-    <link rel="stylesheet" href="{% static 'css/reportes_profesional.css' %}">
-</head>
-<body>
-    <aside class="sidebar">
-        <div class="sidebar-header">
-            <div class="logo">
-                <i class="fa-solid fa-shield-heart"></i> Preven<span>App</span>
-            </div>
-            <p class="role-badge">Profesional de la Salud</p>
-        </div>
 
-        <nav class="sidebar-nav">
-            <ul>
-                <li><a href="{% url 'dashboard_profesional' %}"><i class="fa-solid fa-chart-pie"></i> Resumen</a></li>
-                <li><a href="{% url 'ver_horarios' %}"><i class="fa-solid fa-calendar-days"></i> Mis Horarios</a></li>
-                <li><a href="{% url 'citas_profesional' %}"><i class="fa-solid fa-calendar-check"></i> Citas Recibidas</a></li>
-                <li><a href="{% url 'salas_chat' %}"><i class="fa-solid fa-comments"></i> Salas de Chat</a></li>
-                <li><a href="{% url 'lista_tips' %}"><i class="fa-solid fa-lightbulb"></i> Publicar Tips</a></li>
-                <li class="active"><a href="{% url 'reportes_profesional' %}"><i class="fa-solid fa-file-medical"></i> Reportes y Seguimiento</a></li>
-                <li><a href="{% url 'recursos_profesional' %}"><i class="fa-solid fa-book-open"></i> Recursos Educativos</a></li>
-                <li><a href="{% url 'perfil_profesional' %}"><i class="fa-solid fa-user-gear"></i> Mi Perfil</a></li>
-            </ul>
-        </nav>
+{% block title %}Agendar Próxima Cita - PrevenApp{% endblock %}
 
-        <div class="sidebar-footer">
-            <a href="{% url 'account_logout' %}" class="logout-btn">
-                <i class="fa-solid fa-right-from-bracket"></i> Cerrar Sesión
-            </a>
-        </div>
-    </aside>
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/reportes_profesional.css' %}">
+{% endblock %}
 
-    <main class="main-content">
-        <div class="dashboard-container">
+{% block content %}
+<div class="dashboard-container">
             <div class="page-header animate-up">
                 <div>
                     <h1>Agendar Próxima Cita</h1>
@@ -50,14 +18,6 @@
                     <i class="fa-solid fa-arrow-left"></i> Volver
                 </a>
             </div>
-
-            {% if messages %}
-                {% for message in messages %}
-                    <div style="padding: 12px 16px; border-radius: 10px; margin-bottom: 16px; background: #FEF3C7; color: #92400E;">
-                        {{ message }}
-                    </div>
-                {% endfor %}
-            {% endif %}
 
             <form method="POST" style="background: var(--white); padding: 24px; border-radius: 16px; border: 1px solid var(--border-color); max-width: 680px;">
                 {% csrf_token %}
@@ -88,6 +48,4 @@
                 </button>
             </form>
         </div>
-    </main>
-</body>
-</html>
+{% endblock %}
