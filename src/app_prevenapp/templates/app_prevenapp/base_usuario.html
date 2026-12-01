@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="{% static 'css/dashboard_profesional.css' %}">
     <link rel="stylesheet" href="{% static 'css/dashboard_usuario.css' %}">
     <link rel="stylesheet" href="{% static 'css/interfaz_usuario_moderna.css' %}">
+    <link rel="stylesheet" href="{% static 'css/logout_confirm_modal.css' %}">
     
     {% block extra_css %}{% endblock %}
 </head>
@@ -77,7 +78,7 @@
         </nav>
 
         <div class="sidebar-footer">
-            <a href="{% url 'account_logout' %}" class="logout-btn" aria-label="Cerrar Sesión" title="Cerrar Sesión">
+            <a href="{% url 'account_logout' %}" class="logout-btn" data-logout-trigger aria-haspopup="dialog" aria-label="Cerrar Sesión" title="Cerrar Sesión">
                 <i class="fa-solid fa-right-from-bracket"></i><span class="logout-label">Cerrar Sesión</span>
             </a>
         </div>
@@ -152,6 +153,8 @@
             {% endblock %}
         </div>
     </main>
+
+    {% include 'app_prevenapp/logout_confirm_modal.html' %}
 
     <!-- BOTÓN DE EMERGENCIA -->
     <a href="{% url 'ajustes' %}#emergencia" class="btn-emergency" title="Atención Inmediata">

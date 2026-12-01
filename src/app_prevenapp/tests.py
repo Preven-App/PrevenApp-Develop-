@@ -65,6 +65,108 @@ class TipNotificationTests(TestCase):
         )
 
 
+class LoginFeedbackTests(TestCase):
+    def setUp(self):
+        adolescent_role, _ = Rol.objects.get_or_create(nombre='Adolescente')
+        self.user = Usuario.objects.create_user(
+            username='login-test-user',
+            email='login-test@example.com',
+            password='correct-password',
+            nombres='Login',
+            rol=adolescent_role,
+        )
+
+    def test_failed_login_keeps_identifier_but_not_password(self):
+        response = self.client.post(
+            reverse('login'),
+            {'email': self.user.email, 'password': 'wrong-password', 'role_tab': 'usuario'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, f'value="{self.user.email}"')
+        self.assertNotContains(response, 'wrong-password')
+        self.assertContains(
+            response,
+            'No se pudo iniciar sesión. Verifica el usuario, la contraseña y el tipo de cuenta.',
+        )
+
+    def test_unknown_identifier_gets_same_generic_login_error(self):
+        response = self.client.post(
+            reverse('login'),
+            {'email': 'unknown@example.com', 'password': 'wrong-password', 'role_tab': 'usuario'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            'No se pudo iniciar sesión. Verifica el usuario, la contraseña y el tipo de cuenta.',
+        )
+
+    def test_account_cannot_sign_in_through_a_different_role_tab(self):
+        response = self.client.post(
+            reverse('login'),
+            {'email': self.user.email, 'password': 'correct-password', 'role_tab': 'profesional'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+        self.assertContains(response, 'id="tab-pro" value="profesional" checked')
+        self.assertContains(response, 'id="googleLoginOption" hidden')
+
+    def test_professional_can_sign_in_only_from_professional_tab(self):
+        role = Rol.objects.get_or_create(nombre='Profesional')[0]
+        professional_user = Usuario.objects.create_user(
+            username='login-test-professional',
+            email='professional-login@example.com',
+            password='correct-password',
+            nombres='Profesional',
+            rol=role,
+        )
+        Profesional.objects.create(
+            usuario=professional_user,
+            especialidad=Especialidad.objects.create(nombre='Medicina'),
+            documento_identidad='LOGIN-123',
+            credencial_profesional='LIC-LOGIN-123',
+        )
+
+        wrong_tab_response = self.client.post(
+            reverse('login'),
+            {'email': professional_user.email, 'password': 'correct-password', 'role_tab': 'usuario'},
+        )
+        self.assertEqual(wrong_tab_response.status_code, 200)
+        self.assertFalse(wrong_tab_response.wsgi_request.user.is_authenticated)
+
+        correct_tab_response = self.client.post(
+            reverse('login'),
+            {'email': professional_user.email, 'password': 'correct-password', 'role_tab': 'profesional'},
+        )
+        self.assertRedirects(correct_tab_response, reverse('dashboard_profesional'))
+
+    def test_admin_requires_admin_tab_and_staff_permission(self):
+        admin_role = Rol.objects.get_or_create(nombre='Administrador')[0]
+        admin_user = Usuario.objects.create_user(
+            username='login-test-admin',
+            email='admin-login@example.com',
+            password='correct-password',
+            nombres='Admin',
+            rol=admin_role,
+            is_staff=True,
+        )
+
+        wrong_tab_response = self.client.post(
+            reverse('login'),
+            {'email': admin_user.email, 'password': 'correct-password', 'role_tab': 'usuario'},
+        )
+        self.assertEqual(wrong_tab_response.status_code, 200)
+        self.assertFalse(wrong_tab_response.wsgi_request.user.is_authenticated)
+
+        correct_tab_response = self.client.post(
+            reverse('login'),
+            {'email': admin_user.email, 'password': 'correct-password', 'role_tab': 'admin'},
+        )
+        self.assertRedirects(correct_tab_response, '/admin/')
+
+
 class NotificationCleanupTests(TestCase):
     def test_cleanup_deletes_only_current_users_notifications(self):
         role = Rol.objects.create(nombre='Adolescente')
