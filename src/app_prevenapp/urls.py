@@ -51,6 +51,8 @@ urlpatterns = [
     path('favorito/<int:recurso_id>/', views.toggle_favorito, name='toggle_favorito'),
     path('favorito-tip/<int:tip_id>/', views.toggle_favorito_tip, name='toggle_favorito_tip'),
     path('mis-favoritos/', views.mis_favoritos_view, name='mis_favoritos'),
+    path('notificaciones/marcar-leidas/', views.marcar_notificaciones_leidas, name='marcar_notificaciones_leidas'),
+    path('notificaciones/limpiar/', views.limpiar_notificaciones, name='limpiar_notificaciones'),
 ]
 
 # Servir archivos multimedia en desarrollo
