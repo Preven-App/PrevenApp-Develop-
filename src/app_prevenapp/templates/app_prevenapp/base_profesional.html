@@ -23,10 +23,21 @@
     </div>
     {% endif %}
 
-    <aside class="sidebar">
+    <aside class="sidebar professional-sidebar" id="sidebar">
         <div class="sidebar-header">
+            <button
+                type="button"
+                class="sidebar-toggle"
+                id="sidebarToggle"
+                aria-controls="sidebar"
+                aria-expanded="true"
+                aria-label="Contraer menú lateral"
+                title="Contraer menú lateral">
+                <i class="fa-solid fa-angles-left" aria-hidden="true"></i>
+            </button>
             <div class="logo">
-                <i class="fa-solid fa-shield-heart"></i> Preven<span>App</span>
+                <i class="fa-solid fa-shield-heart"></i>
+                <span class="sidebar-brand-text">Preven<span>App</span></span>
             </div>
             <p class="role-badge">Profesional de la Salud</p>
         </div>
@@ -34,36 +45,36 @@
         <nav class="sidebar-nav">
             <ul>
                 <li class="{% if request.resolver_match.url_name == 'dashboard_profesional' %}active{% endif %}">
-                    <a href="{% url 'dashboard_profesional' %}"><i class="fa-solid fa-chart-pie"></i> Resumen</a>
+                    <a href="{% url 'dashboard_profesional' %}" aria-label="Resumen" title="Resumen"><i class="fa-solid fa-chart-pie"></i><span class="sidebar-link-label">Resumen</span></a>
                 </li>
                 <li class="{% if request.resolver_match.url_name == 'ver_horarios' or request.resolver_match.url_name == 'configurar_horario' %}active{% endif %}">
-                    <a href="{% url 'ver_horarios' %}"><i class="fa-solid fa-calendar-days"></i> Mis Horarios</a>
+                    <a href="{% url 'ver_horarios' %}" aria-label="Mis Horarios" title="Mis Horarios"><i class="fa-solid fa-calendar-days"></i><span class="sidebar-link-label">Mis Horarios</span></a>
                 </li>
                 <li class="{% if request.resolver_match.url_name == 'salas_chat' or request.resolver_match.url_name == 'detalle_sala_chat' %}active{% endif %}">
-                    <a href="{% url 'salas_chat' %}"><i class="fa-solid fa-comments"></i> Salas de Chat</a>
+                    <a href="{% url 'salas_chat' %}" aria-label="Salas de Chat" title="Salas de Chat"><i class="fa-solid fa-comments"></i><span class="sidebar-link-label">Salas de Chat</span></a>
                 </li>
                 <li class="{% if request.resolver_match.url_name == 'crear_tip' or request.resolver_match.url_name == 'registrar_tip' or request.resolver_match.url_name == 'lista_tips' or request.resolver_match.url_name == 'editar_tip' %}active{% endif %}">
-                    <a href="{% url 'lista_tips' %}"><i class="fa-solid fa-lightbulb"></i> Publicar Tips</a>
+                    <a href="{% url 'lista_tips' %}" aria-label="Publicar Tips" title="Publicar Tips"><i class="fa-solid fa-lightbulb"></i><span class="sidebar-link-label">Publicar Tips</span></a>
                 </li>
                 <li class="{% if request.resolver_match.url_name == 'reportes_profesional' or request.resolver_match.url_name == 'crear_reporte' or request.resolver_match.url_name == 'historial_paciente' or request.resolver_match.url_name == 'agendar_cita_paciente' %}active{% endif %}">
-                    <a href="{% url 'reportes_profesional' %}"><i class="fa-solid fa-file-medical"></i> Reportes y Seguimiento</a>
+                    <a href="{% url 'reportes_profesional' %}" aria-label="Reportes y Seguimiento" title="Reportes y Seguimiento"><i class="fa-solid fa-file-medical"></i><span class="sidebar-link-label">Reportes y Seguimiento</span></a>
                 </li>
                 <li class="{% if request.resolver_match.url_name == 'citas_profesional' %}active{% endif %}">
-                    <a href="{% url 'citas_profesional' %}"><i class="fa-solid fa-calendar-check"></i> Citas Recibidas</a>
+                    <a href="{% url 'citas_profesional' %}" aria-label="Citas Recibidas" title="Citas Recibidas"><i class="fa-solid fa-calendar-check"></i><span class="sidebar-link-label">Citas Recibidas</span></a>
                 </li>
                 <li class="{% if request.resolver_match.url_name == 'recursos_profesional' %}active{% endif %}">
-                    <a href="{% url 'recursos_profesional' %}"><i class="fa-solid fa-book-open"></i> Recursos Educativos</a>
+                    <a href="{% url 'recursos_profesional' %}" aria-label="Recursos Educativos" title="Recursos Educativos"><i class="fa-solid fa-book-open"></i><span class="sidebar-link-label">Recursos Educativos</span></a>
                 </li>
                 <li class="{% if request.resolver_match.url_name == 'perfil_profesional' %}active{% endif %}">
-                    <a href="{% url 'perfil_profesional' %}"><i class="fa-solid fa-user-gear"></i> Mi Perfil</a>
+                    <a href="{% url 'perfil_profesional' %}" aria-label="Mi Perfil" title="Mi Perfil"><i class="fa-solid fa-user-gear"></i><span class="sidebar-link-label">Mi Perfil</span></a>
                 </li>
   
             </ul>
         </nav>
 
         <div class="sidebar-footer">
-            <a href="{% url 'account_logout' %}" class="logout-btn" data-logout-trigger aria-haspopup="dialog">
-                <i class="fa-solid fa-right-from-bracket"></i> Cerrar Sesión
+            <a href="{% url 'account_logout' %}" class="logout-btn" data-logout-trigger aria-haspopup="dialog" aria-label="Cerrar Sesión" title="Cerrar Sesión">
+                <i class="fa-solid fa-right-from-bracket"></i><span class="logout-label">Cerrar Sesión</span>
             </a>
         </div>
     </aside>
@@ -98,6 +109,40 @@
         {% block content %}{% endblock %}
     </main>
     {% include 'app_prevenapp/logout_confirm_modal.html' %}
+    <script>
+        (() => {
+            const sidebarToggle = document.getElementById('sidebarToggle');
+            const toggleIcon = sidebarToggle && sidebarToggle.querySelector('i');
+            if (!sidebarToggle || !toggleIcon) return;
+
+            const sidebarStateKey = 'prevenappSidebarCollapsed';
+            const compactLayout = window.matchMedia('(max-width: 1024px)');
+
+            function setSidebarCollapsed(isCollapsed) {
+                document.body.classList.toggle('sidebar-collapsed', isCollapsed);
+                const label = isCollapsed ? 'Expandir menú lateral' : 'Contraer menú lateral';
+                sidebarToggle.setAttribute('aria-expanded', String(!isCollapsed));
+                sidebarToggle.setAttribute('aria-label', label);
+                sidebarToggle.title = label;
+                toggleIcon.classList.toggle('fa-angles-right', isCollapsed);
+                toggleIcon.classList.toggle('fa-angles-left', !isCollapsed);
+            }
+
+            sidebarToggle.addEventListener('click', function() {
+                const isCollapsed = !document.body.classList.contains('sidebar-collapsed');
+                setSidebarCollapsed(isCollapsed);
+                localStorage.setItem(sidebarStateKey, String(isCollapsed));
+            });
+
+            const savedSidebarState = localStorage.getItem(sidebarStateKey);
+            setSidebarCollapsed(savedSidebarState === null ? compactLayout.matches : savedSidebarState === 'true');
+            compactLayout.addEventListener('change', function(event) {
+                if (localStorage.getItem(sidebarStateKey) === null) {
+                    setSidebarCollapsed(event.matches);
+                }
+            });
+        })();
+    </script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

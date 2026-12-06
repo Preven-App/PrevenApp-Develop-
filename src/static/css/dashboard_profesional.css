@@ -436,3 +436,126 @@ body {
     .topbar { justify-content: flex-end; }
     .stats-grid { grid-template-columns: 1fr; }
 }
+
+/* Menú lateral contraíble para el panel profesional */
+.professional-sidebar {
+    transition: width 0.3s ease;
+}
+
+.professional-sidebar .sidebar-header {
+    position: relative;
+    padding-top: 64px;
+}
+
+.professional-sidebar .sidebar-toggle {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+}
+
+.professional-sidebar .sidebar-brand-text,
+.professional-sidebar .sidebar-link-label,
+.professional-sidebar .logout-label {
+    display: inline-block;
+}
+
+.professional-sidebar .sidebar-brand-text span {
+    display: inline;
+}
+
+.professional-sidebar .sidebar-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 42px;
+    width: 42px;
+    height: 42px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-dark);
+    cursor: pointer;
+    font-size: 1.2rem;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.professional-sidebar .sidebar-toggle:hover {
+    background-color: #F1F5F9;
+    color: var(--primary-color);
+}
+
+.sidebar-collapsed .professional-sidebar {
+    width: 80px;
+}
+
+.sidebar-collapsed .professional-sidebar .sidebar-header {
+    padding-right: 8px;
+    padding-left: 8px;
+}
+
+.sidebar-collapsed .professional-sidebar .sidebar-brand-text,
+.sidebar-collapsed .professional-sidebar .role-badge,
+.sidebar-collapsed .professional-sidebar .sidebar-link-label,
+.sidebar-collapsed .professional-sidebar .logout-label {
+    display: none;
+}
+
+.sidebar-collapsed .professional-sidebar .sidebar-nav a {
+    justify-content: center;
+    gap: 0;
+    padding: 15px 10px;
+}
+
+.sidebar-collapsed .professional-sidebar .sidebar-nav a i {
+    width: auto;
+    margin: 0;
+    font-size: 1.35rem;
+}
+
+.sidebar-collapsed .professional-sidebar .sidebar-footer .logout-btn {
+    justify-content: center;
+    padding: 10px 0;
+}
+
+.sidebar-collapsed .main-content {
+    margin-left: 80px;
+}
+
+@media (max-width: 1024px) {
+    body:not(.sidebar-collapsed) .professional-sidebar {
+        width: 280px;
+    }
+
+    body:not(.sidebar-collapsed) .professional-sidebar .sidebar-header .sidebar-brand-text,
+    body:not(.sidebar-collapsed) .professional-sidebar .sidebar-header .role-badge,
+    body:not(.sidebar-collapsed) .professional-sidebar .sidebar-nav .sidebar-link-label,
+    body:not(.sidebar-collapsed) .professional-sidebar .sidebar-footer .logout-label {
+        display: inline-block;
+    }
+
+    body:not(.sidebar-collapsed) .professional-sidebar .sidebar-header .sidebar-brand-text span {
+        display: inline;
+    }
+
+    body:not(.sidebar-collapsed) .professional-sidebar .sidebar-nav a {
+        justify-content: flex-start;
+        gap: 15px;
+        padding: 14px 20px;
+    }
+
+    body:not(.sidebar-collapsed) .professional-sidebar .sidebar-nav a i {
+        width: 25px;
+        font-size: 1.2rem;
+    }
+
+    body:not(.sidebar-collapsed) .professional-sidebar .sidebar-footer .logout-btn {
+        justify-content: flex-start;
+        padding: 10px;
+    }
+}
+
+@media (max-width: 768px) {
+    body:not(.sidebar-collapsed) .main-content {
+        margin-left: 0;
+    }
+}
