@@ -58,6 +58,8 @@ class TipNotificationTests(TestCase):
         self.assertEqual(response.status_code, 302)
         tip = Tip.objects.get(titulo='Consejo de prueba')
         self.assertEqual(tip.estado, 'Pendiente')
+        pending_tips_response = self.client.get(reverse('lista_tips'))
+        self.assertContains(pending_tips_response, 'Pendiente de aprobación')
         self.assertFalse(
             Notificacion.objects.filter(usuario=self.adolescent).exists()
         )
@@ -77,6 +79,7 @@ class TipNotificationTests(TestCase):
             ).count(),
             1,
         )
+        self.assertContains(self.client.get(reverse('lista_tips')), 'Aprobado')
 
 
 class AppointmentRequestNotificationTests(TestCase):

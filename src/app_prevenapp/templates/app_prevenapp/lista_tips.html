@@ -28,7 +28,12 @@
                 {% for tip in tips %}
                 <div class="tip-card">
                     <div class="tip-header">
-                        <span class="tip-category">{{ tip.categoria.nombre|default:"General" }}</span>
+                        <div class="tip-badges">
+                            <span class="tip-category">{{ tip.categoria.nombre|default:"General" }}</span>
+                            <span class="tip-status {% if tip.estado == 'Aprobado' %}status-approved{% elif tip.estado == 'Rechazado' %}status-rejected{% else %}status-pending{% endif %}">
+                                {{ tip.get_estado_display }}
+                            </span>
+                        </div>
                         <span class="tip-date"><i class="fa-regular fa-calendar"></i> {{ tip.fecha|default:"Sin fecha" }}</span>
                     </div>
                     
