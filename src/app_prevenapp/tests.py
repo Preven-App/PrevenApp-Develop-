@@ -3,6 +3,7 @@ from django.urls import reverse
 
 from .models import (
     Categoria,
+    Cita,
     Especialidad,
     Notificacion,
     Profesional,
@@ -63,6 +64,71 @@ class TipNotificationTests(TestCase):
             Notificacion.objects.filter(usuario=self.adolescent).count(),
             1,
         )
+        self.assertEqual(
+            Notificacion.objects.filter(
+                usuario=self.professional_user,
+                titulo='Tip aprobado',
+            ).count(),
+            1,
+        )
+
+
+class AppointmentRequestNotificationTests(TestCase):
+    def setUp(self):
+        adolescent_role = Rol.objects.create(nombre='Adolescente')
+        professional_role = Rol.objects.create(nombre='Profesional')
+        self.patient = Usuario.objects.create_user(
+            username='paciente',
+            password='test-password',
+            nombres='Paciente',
+            apellidos='De Prueba',
+            rol=adolescent_role,
+        )
+        self.professional_user = Usuario.objects.create_user(
+            username='profesional-citas',
+            password='test-password',
+            nombres='Profesional',
+            rol=professional_role,
+        )
+        self.professional = Profesional.objects.create(
+            usuario=self.professional_user,
+            especialidad=Especialidad.objects.create(nombre='Medicina'),
+            documento_identidad='654321',
+            credencial_profesional='LIC-456',
+        )
+
+    def test_new_appointment_request_notifies_the_assigned_professional(self):
+        self.client.force_login(self.patient)
+
+        response = self.client.post(
+            reverse('citas'),
+            {
+                'motivo': 'Consulta preventiva',
+                'fecha': '2027-01-15',
+                'hora': '10:00',
+                'notas': '',
+                'profesional': self.professional.pk,
+            },
+        )
+
+        self.assertRedirects(response, reverse('citas'))
+        cita = Cita.objects.get(profesional=self.professional)
+        notification = Notificacion.objects.get(usuario=self.professional_user)
+        self.assertEqual(notification.titulo, 'Nueva solicitud de cita')
+        self.assertIn(cita.motivo, notification.mensaje)
+        self.assertEqual(
+            notification.url_destino,
+            reverse('citas_profesional'),
+        )
+        self.assertFalse(Notificacion.objects.filter(usuario=self.patient).exists())
+
+        self.client.force_login(self.professional_user)
+        dashboard_response = self.client.get(reverse('dashboard_profesional'))
+        self.assertContains(dashboard_response, 'notifDropdown')
+        self.assertContains(dashboard_response, notification.titulo)
+        self.assertContains(dashboard_response, 'class="badge">1</span>')
+        self.assertContains(dashboard_response, 'Marcar todas como leídas')
+        self.assertContains(dashboard_response, 'Limpiar notificaciones')
 
 
 class LoginFeedbackTests(TestCase):

@@ -254,7 +254,7 @@ def citas_view(request):
         if motivo and fecha and hora and profesional_id:
             profesional_obj = Profesional.objects.filter(idProfesional=profesional_id).first()
             
-            Cita.objects.create(
+            cita = Cita.objects.create(
                 usuario=request.user,
                 profesional=profesional_obj, # <-- Asignamos el profesional
                 motivo=motivo,
@@ -263,6 +263,17 @@ def citas_view(request):
                 notas=notas,
                 estado='Pendiente'
             )
+            if profesional_obj:
+                nombre_paciente = ' '.join(filter(None, [request.user.nombres, request.user.apellidos]))
+                if not nombre_paciente:
+                    nombre_paciente = request.user.username
+                Notificacion.objects.create(
+                    usuario=profesional_obj.usuario,
+                    titulo="Nueva solicitud de cita",
+                    mensaje=f"{nombre_paciente} solicitó una cita para '{cita.motivo}' el {cita.fecha} a las {cita.hora}.",
+                    tipo='cita',
+                    url_destino='/dashboard/profesional/citas/'
+                )
             messages.success(request, 'Tu cita ha sido solicitada. Espera la confirmación del profesional.')
             return redirect('citas')
         messages.error(request, 'Por favor completa todos los campos.')
