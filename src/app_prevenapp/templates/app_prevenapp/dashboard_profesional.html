@@ -11,7 +11,7 @@
             <div class="welcome-banner animate-up">
                 <div>
                     <h1>¡Buen día, {{ request.user.nombres }}!</h1>
-                    <p>Tienes 2 citas programadas y 3 mensajes nuevos de adolescentes hoy.</p>
+                    <p>Hoy tienes {{ citas_hoy }} cita{% if citas_hoy != 1 %}s{% endif %} confirmada{% if citas_hoy != 1 %}s{% endif %} y {{ mensajes_hoy }} mensaje{% if mensajes_hoy != 1 %}s{% endif %} en tus salas.</p>
                 </div>
                 <i class="fa-solid fa-hand-holding-medical banner-icon"></i>
             </div>
@@ -24,16 +24,16 @@
                     </div>
                     <div class="stat-details">
                         <h3>Citas Hoy</h3>
-                        <p class="stat-number">5</p>
+                        <p class="stat-number">{{ citas_hoy }}</p>
                     </div>
                 </div>
                 <div class="stat-card animate-up delay-2">
                     <div class="stat-icon bg-green">
-                        <i class="fa-solid fa-users"></i>
+                        <i class="fa-solid fa-lightbulb"></i>
                     </div>
                     <div class="stat-details">
-                        <h3>Pacientes Activos</h3>
-                        <p class="stat-number">24</p>
+                        <h3>Tips Publicados</h3>
+                        <p class="stat-number">{{ tips_publicados }}</p>
                     </div>
                 </div>
                 <div class="stat-card animate-up delay-3">
@@ -41,8 +41,8 @@
                         <i class="fa-solid fa-comment-dots"></i>
                     </div>
                     <div class="stat-details">
-                        <h3>Mensajes Nuevos</h3>
-                        <p class="stat-number">3</p>
+                        <h3>Mensajes Hoy</h3>
+                        <p class="stat-number">{{ mensajes_hoy }}</p>
                     </div>
                 </div>
             </div>

@@ -403,7 +403,41 @@ def registrar_tip(request):
 
 @login_required(login_url='login')
 def dashboard_profesional(request):
-    return render(request, 'app_prevenapp/dashboard_profesional.html')
+    profesional = request.user.profesional
+    hoy = timezone.localdate()
+
+    citas_hoy = Cita.objects.filter(
+        profesional=profesional,
+        fecha=hoy,
+        estado='Confirmada',
+    ).count()
+    tips_publicados = Tip.objects.filter(
+        autor=request.user,
+        estado='Aprobado',
+    ).count()
+
+    salas = SalaChat.objects.filter(profesional=profesional).values(
+        'idSala_chat',
+        'tema',
+    )
+    titulos_salas = [
+        f"Sala #{sala['idSala_chat']}: {sala['tema'] or 'General'}"
+        for sala in salas
+    ]
+    chats_sala = Chat.objects.filter(
+        tipo='sala',
+        titulo__in=titulos_salas,
+    ).values_list('idChat', flat=True)
+    mensajes_hoy = Mensaje.objects.filter(
+        chat_id__in=chats_sala,
+        fecha__date=hoy,
+    ).count()
+
+    return render(request, 'app_prevenapp/dashboard_profesional.html', {
+        'citas_hoy': citas_hoy,
+        'tips_publicados': tips_publicados,
+        'mensajes_hoy': mensajes_hoy,
+    })
 
 
 @login_required(login_url='login')

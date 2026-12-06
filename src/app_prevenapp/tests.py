@@ -1,13 +1,19 @@
+from datetime import timedelta
+
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from .models import (
     Categoria,
     Cita,
+    Chat,
     Especialidad,
+    Mensaje,
     Notificacion,
     Profesional,
     Rol,
+    SalaChat,
     Tip,
     Usuario,
 )
@@ -129,6 +135,131 @@ class AppointmentRequestNotificationTests(TestCase):
         self.assertContains(dashboard_response, 'class="badge">1</span>')
         self.assertContains(dashboard_response, 'Marcar todas como leídas')
         self.assertContains(dashboard_response, 'Limpiar notificaciones')
+
+
+class ProfessionalDashboardStatsTests(TestCase):
+    def setUp(self):
+        adolescent_role = Rol.objects.create(nombre='Adolescente')
+        professional_role = Rol.objects.create(nombre='Profesional')
+        self.patient = Usuario.objects.create_user(
+            username='paciente-stats',
+            password='test-password',
+            nombres='Paciente',
+            rol=adolescent_role,
+        )
+        self.professional_user = Usuario.objects.create_user(
+            username='profesional-stats',
+            password='test-password',
+            nombres='Profesional',
+            rol=professional_role,
+        )
+        self.professional = Profesional.objects.create(
+            usuario=self.professional_user,
+            especialidad=Especialidad.objects.create(nombre='Medicina'),
+            documento_identidad='STATS-123',
+            credencial_profesional='LIC-STATS',
+        )
+
+    def test_dashboard_counts_real_daily_data_and_approved_tips(self):
+        hoy = timezone.localdate()
+        Cita.objects.create(
+            usuario=self.patient,
+            profesional=self.professional,
+            motivo='Cita pendiente',
+            fecha=hoy,
+            hora='10:00',
+            estado='Pendiente',
+        )
+        Cita.objects.create(
+            usuario=self.patient,
+            profesional=self.professional,
+            motivo='Cita confirmada',
+            fecha=hoy,
+            hora='11:00',
+            estado='Confirmada',
+        )
+        Cita.objects.create(
+            usuario=self.patient,
+            profesional=self.professional,
+            motivo='Cita cancelada',
+            fecha=hoy,
+            hora='12:00',
+            estado='Cancelada',
+        )
+        Cita.objects.create(
+            usuario=self.patient,
+            profesional=self.professional,
+            motivo='Cita de mañana',
+            fecha=hoy + timedelta(days=1),
+            hora='10:00',
+            estado='Pendiente',
+        )
+        Tip.objects.create(
+            autor=self.professional_user,
+            titulo='Tip publicado',
+            contenido='Contenido',
+            estado='Aprobado',
+        )
+        Tip.objects.create(
+            autor=self.professional_user,
+            titulo='Tip pendiente',
+            contenido='Contenido',
+            estado='Pendiente',
+        )
+
+        sala = SalaChat.objects.create(
+            profesional=self.professional,
+            tema='Prevención',
+            estado='Activa',
+        )
+        chat_sala = Chat.objects.create(
+            titulo=f"Sala #{sala.idSala_chat}: {sala.tema}",
+            tipo='sala',
+        )
+        chat_ajeno = Chat.objects.create(titulo='Chat directo', tipo='directo')
+        ahora = timezone.localtime(timezone.now()).replace(
+            hour=12,
+            minute=0,
+            second=0,
+            microsecond=0,
+        )
+        Mensaje.objects.create(
+            chat=chat_sala,
+            usuario=self.patient,
+            mensaje='Mensaje de hoy',
+            fecha=ahora,
+        )
+        Mensaje.objects.create(
+            chat=chat_sala,
+            usuario=self.professional_user,
+            mensaje='Respuesta de hoy',
+            fecha=ahora,
+        )
+        Mensaje.objects.create(
+            chat=chat_sala,
+            usuario=self.patient,
+            mensaje='Mensaje de ayer',
+            fecha=ahora - timedelta(days=1),
+        )
+        Mensaje.objects.create(
+            chat=chat_ajeno,
+            usuario=self.patient,
+            mensaje='Mensaje fuera de la sala',
+            fecha=ahora,
+        )
+
+        self.client.force_login(self.professional_user)
+        response = self.client.get(reverse('dashboard_profesional'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['citas_hoy'], 1)
+        self.assertEqual(response.context['tips_publicados'], 1)
+        self.assertEqual(response.context['mensajes_hoy'], 2)
+        self.assertContains(
+            response,
+            'Hoy tienes 1 cita confirmada y 2 mensajes en tus salas.',
+        )
+        self.assertContains(response, '<h3>Tips Publicados</h3>', html=True)
 
 
 class LoginFeedbackTests(TestCase):
