@@ -284,6 +284,111 @@ a.btn-secondary:hover {
     margin-top: 20px;
 }
 
+.cita-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 18px 0;
+}
+
+.filter-chip {
+    padding: 8px 16px;
+    border: 1px solid #CBD5E1;
+    border-radius: 999px;
+    background: var(--white);
+    color: var(--text-dark);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.filter-chip:hover {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+}
+
+.filter-chip.is-active {
+    border-color: var(--primary-color);
+    background: var(--primary-color);
+    color: var(--white);
+}
+
+.filter-chip[data-cita-filter="confirmada"].is-active {
+    border-color: #059669;
+    background: #059669;
+}
+
+.filter-chip[data-cita-filter="pendiente"].is-active {
+    border-color: #D97706;
+    background: #D97706;
+}
+
+.filter-chip[data-cita-filter="cancelada"].is-active {
+    border-color: #DC2626;
+    background: #DC2626;
+}
+
+.cita-card[hidden],
+.filtered-empty-state[hidden] {
+    display: none;
+}
+
+.appointment-actions {
+    flex-wrap: wrap;
+    align-items: flex-start;
+}
+
+.cancel-appointment {
+    flex: 1;
+    min-width: 0;
+}
+
+.cancel-appointment summary {
+    width: 100%;
+    justify-content: center;
+    list-style: none;
+}
+
+.cancel-appointment summary::-webkit-details-marker {
+    display: none;
+}
+
+.cancel-appointment[open] {
+    flex-basis: 100%;
+}
+
+.cancel-reason-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+    padding: 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: #F8FAFC;
+}
+
+.cancel-reason-form label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-dark);
+}
+
+.cancel-reason-form textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    font: inherit;
+    resize: vertical;
+}
+
+.cancel-reason-form button {
+    align-self: flex-end;
+}
+
 /* ==========================================
    ESTADO VACÍO
    ========================================== */

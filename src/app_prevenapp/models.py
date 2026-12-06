@@ -167,6 +167,15 @@ class Tip(models.Model):
             ]
             Notificacion.objects.bulk_create(notificaciones)
 
+            if self.autor_id and Profesional.objects.filter(usuario_id=self.autor_id).exists():
+                Notificacion.objects.create(
+                    usuario_id=self.autor_id,
+                    titulo="Tip aprobado",
+                    mensaje=f"Tu tip '{self.titulo}' fue aprobado y ya está disponible.",
+                    tipo='recurso',
+                    url_destino='/dashboard/profesional/tips/'
+                )
+
     def __str__(self):
         return f"{self.titulo} ({self.estado})"
     def __str__(self):
@@ -245,6 +254,7 @@ class Cita(models.Model):
     fecha = models.DateField()
     hora = models.TimeField()
     notas = models.TextField(blank=True, null=True)
+    motivo_cancelacion = models.CharField(max_length=500, blank=True, default='')
     estado = models.CharField(max_length=20, choices=ESTADOS, default='Pendiente')
     creada_en = models.DateTimeField(auto_now_add=True, null=True, blank=True)
 

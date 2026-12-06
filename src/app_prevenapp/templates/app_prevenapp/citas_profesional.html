@@ -46,19 +46,30 @@
 
                         <!-- Botones de acción para el profesional -->
                         {% if cita.estado == 'Pendiente' %}
-                        <div class="card-actions" style="margin-top: 20px; display: flex; gap: 10px;">
+                        <div class="card-actions appointment-actions" style="margin-top: 20px;">
                             <form method="POST" style="flex: 1;">
                                 {% csrf_token %}
                                 <input type="hidden" name="cita_id" value="{{ cita.idCita }}">
                                 <input type="hidden" name="accion" value="confirmar">
                                 <button type="submit" class="btn btn-primary" style="width: 100%;"><i class="fa-solid fa-check"></i> Confirmar</button>
                             </form>
-                            <form method="POST" style="flex: 1;">
-                                {% csrf_token %}
-                                <input type="hidden" name="cita_id" value="{{ cita.idCita }}">
-                                <input type="hidden" name="accion" value="cancelar">
-                                <button type="submit" class="btn btn-danger" style="width: 100%;"><i class="fa-solid fa-xmark"></i> Cancelar</button>
-                            </form>
+                            <details class="cancel-appointment">
+                                <summary class="btn btn-danger"><i class="fa-solid fa-xmark"></i> Cancelar</summary>
+                                <form method="POST" class="cancel-reason-form">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="cita_id" value="{{ cita.idCita }}">
+                                    <input type="hidden" name="accion" value="cancelar">
+                                    <label for="motivo_cancelacion_{{ cita.idCita }}">Motivo de cancelación</label>
+                                    <textarea
+                                        id="motivo_cancelacion_{{ cita.idCita }}"
+                                        name="motivo_cancelacion"
+                                        rows="3"
+                                        maxlength="500"
+                                        required
+                                        placeholder="Explica al paciente por qué cancelas la cita"></textarea>
+                                    <button type="submit" class="btn btn-danger"><i class="fa-solid fa-xmark"></i> Confirmar cancelación</button>
+                                </form>
+                            </details>
                         </div>
                         {% endif %}
                     </div>

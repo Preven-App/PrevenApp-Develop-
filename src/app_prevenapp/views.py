@@ -254,7 +254,7 @@ def citas_view(request):
         if motivo and fecha and hora and profesional_id:
             profesional_obj = Profesional.objects.filter(idProfesional=profesional_id).first()
             
-            Cita.objects.create(
+            cita = Cita.objects.create(
                 usuario=request.user,
                 profesional=profesional_obj, # <-- Asignamos el profesional
                 motivo=motivo,
@@ -263,6 +263,17 @@ def citas_view(request):
                 notas=notas,
                 estado='Pendiente'
             )
+            if profesional_obj:
+                nombre_paciente = ' '.join(filter(None, [request.user.nombres, request.user.apellidos]))
+                if not nombre_paciente:
+                    nombre_paciente = request.user.username
+                Notificacion.objects.create(
+                    usuario=profesional_obj.usuario,
+                    titulo="Nueva solicitud de cita",
+                    mensaje=f"{nombre_paciente} solicitó una cita para '{cita.motivo}' el {cita.fecha} a las {cita.hora}.",
+                    tipo='cita',
+                    url_destino='/dashboard/profesional/citas/'
+                )
             messages.success(request, 'Tu cita ha sido solicitada. Espera la confirmación del profesional.')
             return redirect('citas')
         messages.error(request, 'Por favor completa todos los campos.')
@@ -392,7 +403,41 @@ def registrar_tip(request):
 
 @login_required(login_url='login')
 def dashboard_profesional(request):
-    return render(request, 'app_prevenapp/dashboard_profesional.html')
+    profesional = request.user.profesional
+    hoy = timezone.localdate()
+
+    citas_hoy = Cita.objects.filter(
+        profesional=profesional,
+        fecha=hoy,
+        estado='Confirmada',
+    ).count()
+    tips_publicados = Tip.objects.filter(
+        autor=request.user,
+        estado='Aprobado',
+    ).count()
+
+    salas = SalaChat.objects.filter(profesional=profesional).values(
+        'idSala_chat',
+        'tema',
+    )
+    titulos_salas = [
+        f"Sala #{sala['idSala_chat']}: {sala['tema'] or 'General'}"
+        for sala in salas
+    ]
+    chats_sala = Chat.objects.filter(
+        tipo='sala',
+        titulo__in=titulos_salas,
+    ).values_list('idChat', flat=True)
+    mensajes_hoy = Mensaje.objects.filter(
+        chat_id__in=chats_sala,
+        fecha__date=hoy,
+    ).count()
+
+    return render(request, 'app_prevenapp/dashboard_profesional.html', {
+        'citas_hoy': citas_hoy,
+        'tips_publicados': tips_publicados,
+        'mensajes_hoy': mensajes_hoy,
+    })
 
 
 @login_required(login_url='login')
@@ -834,10 +879,10 @@ def citas_profesional(request):
         accion = request.POST.get('accion') # 'confirmar' o 'cancelar'
         
         cita = Cita.objects.filter(idCita=cita_id, profesional=profesional).first()
-        if cita:
+        if cita and cita.estado == 'Pendiente':
             if accion == 'confirmar':
                 cita.estado = 'Confirmada'
-                # 🔴 CREAR NOTIFICACIÓN
+                cita.save()
                 Notificacion.objects.create(
                     usuario=cita.usuario,
                     titulo="Cita Confirmada",
@@ -847,18 +892,27 @@ def citas_profesional(request):
                 )
                 messages.success(request, 'Cita confirmada exitosamente.')
             elif accion == 'cancelar':
-                cita.estado = 'Cancelada'
-                # 🔴 CREAR NOTIFICACIÓN
-                Notificacion.objects.create(
-                    usuario=cita.usuario,
-                    titulo="Cita Cancelada",
-                    mensaje=f"Lo sentimos, tu cita para '{cita.motivo}' ha sido cancelada. Por favor, agenda una nueva.",
-                    tipo='cita',
-                    url_destino='/citas/'
-                )
-                messages.warning(request, 'Cita cancelada.')
-            
-            cita.save()
+                motivo_cancelacion = request.POST.get('motivo_cancelacion', '').strip()
+                if not motivo_cancelacion:
+                    messages.error(request, 'Debes indicar el motivo de la cancelación.')
+                elif len(motivo_cancelacion) > 500:
+                    messages.error(request, 'El motivo no puede superar los 500 caracteres.')
+                else:
+                    cita.estado = 'Cancelada'
+                    cita.motivo_cancelacion = motivo_cancelacion
+                    cita.save()
+                    Notificacion.objects.create(
+                        usuario=cita.usuario,
+                        titulo="Cita Cancelada",
+                        mensaje=(
+                            f"Tu cita para '{cita.motivo}' del {cita.fecha} a las "
+                            f"{cita.hora} fue cancelada por el profesional. "
+                            f"Motivo: {motivo_cancelacion}"
+                        ),
+                        tipo='cita',
+                        url_destino='/citas/'
+                    )
+                    messages.warning(request, 'Cita cancelada.')
         return redirect('citas_profesional')
 
     # Traemos todas las citas de este profesional, ordenadas por las pendientes primero

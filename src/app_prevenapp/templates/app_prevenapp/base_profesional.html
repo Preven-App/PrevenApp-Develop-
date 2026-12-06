@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="{% static 'images/favicon.ico' %}" type="image/x-icon">
     <title>{% block title %}Panel Profesional - PrevenApp{% endblock %}</title>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -86,9 +87,45 @@
                 <input type="text" placeholder="{% block search_placeholder %}Buscar paciente, recurso o reporte...{% endblock %}">
             </div>
             <div class="user-profile">
-                <div class="notifications">
-                    <i class="fa-regular fa-bell"></i>
-                    <span class="badge">3</span>
+                <div class="notifications-container" style="position: relative; z-index: 10000;">
+                    <button
+                        type="button"
+                        class="notifications"
+                        onclick="toggleNotifDropdown(event)"
+                        aria-label="Notificaciones"
+                        aria-haspopup="true"
+                        aria-expanded="false"
+                        aria-controls="notifDropdown"
+                        style="border: 0; background: transparent; padding: 0;">
+                        <i class="fa-regular fa-bell" aria-hidden="true"></i>
+                        {% if notificaciones_no_leidas > 0 %}
+                            <span class="badge">{{ notificaciones_no_leidas }}</span>
+                        {% endif %}
+                    </button>
+                    <div id="notifDropdown" class="notif-dropdown" style="display: none; position: absolute; top: 40px; right: 0; width: 300px; background: white; box-shadow: 0 4px 15px rgba(0,0,0,0.1); border-radius: 12px; z-index: 99999; border: 1px solid #E2E8F0; overflow: hidden;">
+                        <div style="padding: 15px; border-bottom: 1px solid #E2E8F0;">
+                            <h4 style="margin: 0; font-size: 1rem; color: var(--text-dark);">Notificaciones</h4>
+                        </div>
+                        <div style="max-height: 300px; overflow-y: auto;">
+                            {% for notif in notificaciones_recientes %}
+                                <a href="{{ notif.url_destino|default:'#' }}" style="display: block; padding: 12px 15px; border-bottom: 1px solid #F1F5F9; text-decoration: none; {% if not notif.leida %}background-color: #F8FAFC;{% endif %}">
+                                    <p style="margin: 0 0 5px 0; font-size: 0.85rem; font-weight: 600; color: var(--text-dark);">{{ notif.titulo }}</p>
+                                    <p style="margin: 0; font-size: 0.75rem; color: var(--text-light);">{{ notif.mensaje|truncatechars:50 }}</p>
+                                    <span style="font-size: 0.65rem; color: #94A3B8; margin-top: 5px; display: block;">Hace {{ notif.fecha_creacion|timesince }}</span>
+                                </a>
+                            {% empty %}
+                                <div style="padding: 20px; text-align: center; color: var(--text-light); font-size: 0.85rem;">
+                                    No tienes notificaciones recientes.
+                                </div>
+                            {% endfor %}
+                        </div>
+                        {% if notificaciones_recientes %}
+                        <div style="padding: 10px; text-align: center; border-top: 1px solid #E2E8F0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;">
+                            <button type="button" onclick="marcarTodasLeidas()" style="background: none; border: none; color: var(--primary-color); font-size: 0.8rem; cursor: pointer; font-weight: 600;">Marcar todas como leídas</button>
+                            <button type="button" onclick="limpiarNotificaciones()" style="background: none; border: none; color: #DC2626; font-size: 0.8rem; cursor: pointer; font-weight: 600;">Limpiar notificaciones</button>
+                        </div>
+                        {% endif %}
+                    </div>
                 </div>
                 <a href="{% url 'perfil_profesional' %}" class="profile-info" style="text-decoration: none; color: inherit;">
                     <div class="text">
@@ -109,6 +146,84 @@
         {% block content %}{% endblock %}
     </main>
     {% include 'app_prevenapp/logout_confirm_modal.html' %}
+    <script>
+        function toggleNotifDropdown(event) {
+            event.stopPropagation();
+            const dropdown = document.getElementById('notifDropdown');
+            const button = event.currentTarget;
+            if (!dropdown) return;
+
+            const isOpen = dropdown.style.display !== 'block';
+            dropdown.style.display = isOpen ? 'block' : 'none';
+            button.setAttribute('aria-expanded', String(isOpen));
+        }
+
+        document.addEventListener('click', function(event) {
+            const container = document.querySelector('.notifications-container');
+            const dropdown = document.getElementById('notifDropdown');
+            const button = container && container.querySelector('.notifications');
+            if (container && dropdown && !container.contains(event.target)) {
+                dropdown.style.display = 'none';
+                if (button) button.setAttribute('aria-expanded', 'false');
+            }
+        });
+
+        function enviarAccionNotificaciones(url, mensajeError) {
+            fetch(url, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': getCookie('csrftoken'),
+                    'Content-Type': 'application/json'
+                }
+            }).then(response => {
+                if (!response.ok) {
+                    throw new Error(`Error HTTP ${response.status}`);
+                }
+                return response.json();
+            }).then(data => {
+                if (data.status !== 'ok') {
+                    throw new Error('La acción de notificaciones no se completó.');
+                }
+                window.location.reload();
+            }).catch(error => {
+                console.error(mensajeError, error);
+                window.alert(mensajeError);
+            });
+        }
+
+        function marcarTodasLeidas() {
+            enviarAccionNotificaciones(
+                "{% url 'marcar_notificaciones_leidas' %}",
+                'No se pudieron marcar las notificaciones como leídas.'
+            );
+        }
+
+        function limpiarNotificaciones() {
+            if (!window.confirm('¿Quieres eliminar todas tus notificaciones?')) {
+                return;
+            }
+
+            enviarAccionNotificaciones(
+                "{% url 'limpiar_notificaciones' %}",
+                'No se pudieron limpiar las notificaciones.'
+            );
+        }
+
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+    </script>
     <script>
         (() => {
             const sidebarToggle = document.getElementById('sidebarToggle');

@@ -29,13 +29,21 @@
 .tip-header {
     display: flex;
     justify-content: space-between;
-    align-items: center;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
     margin-bottom: 15px;
 }
 
-.tip-category {
-    background: #EEF2FF;
-    color: var(--primary-color);
+.tip-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.tip-category,
+.tip-status {
     padding: 5px 12px;
     border-radius: 20px;
     font-size: 0.75rem;
@@ -44,12 +52,33 @@
     letter-spacing: 0.5px;
 }
 
+.tip-category {
+    background: #EEF2FF;
+    color: var(--primary-color);
+}
+
+.tip-status.status-pending {
+    background: #FEF3C7;
+    color: #92400E;
+}
+
+.tip-status.status-approved {
+    background: #D1FAE5;
+    color: #065F46;
+}
+
+.tip-status.status-rejected {
+    background: #FEE2E2;
+    color: #991B1B;
+}
+
 .tip-date {
     font-size: 0.8rem;
     color: var(--text-light);
     display: flex;
     align-items: center;
     gap: 5px;
+    margin-left: auto;
 }
 
 /* Contenido */
