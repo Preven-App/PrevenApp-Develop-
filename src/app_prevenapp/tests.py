@@ -130,6 +130,11 @@ class AppointmentRequestNotificationTests(TestCase):
             reverse('citas_profesional'),
         )
         self.assertFalse(Notificacion.objects.filter(usuario=self.patient).exists())
+        patient_citas_response = self.client.get(reverse('citas'))
+        self.assertContains(patient_citas_response, 'data-cita-filter="confirmada"')
+        self.assertContains(patient_citas_response, 'data-cita-filter="pendiente"')
+        self.assertContains(patient_citas_response, 'data-cita-filter="cancelada"')
+        self.assertContains(patient_citas_response, 'data-cita-status="pendiente"')
 
         self.client.force_login(self.professional_user)
         dashboard_response = self.client.get(reverse('dashboard_profesional'))

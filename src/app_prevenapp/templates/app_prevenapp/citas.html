@@ -58,9 +58,17 @@
 
     <!-- Lista de Citas Agendadas -->
     <h2 class="section-title animate-up delay-2" style="margin-top: 40px;">Mis Citas Agendadas</h2>
-    <div class="services-grid animate-up delay-3">
+    {% if citas %}
+    <div class="cita-filters" role="group" aria-label="Filtrar citas por estado">
+        <button type="button" class="filter-chip is-active" data-cita-filter="todas" aria-pressed="true">Todas</button>
+        <button type="button" class="filter-chip" data-cita-filter="confirmada" aria-pressed="false">Confirmadas</button>
+        <button type="button" class="filter-chip" data-cita-filter="pendiente" aria-pressed="false">Pendientes</button>
+        <button type="button" class="filter-chip" data-cita-filter="cancelada" aria-pressed="false">Canceladas</button>
+    </div>
+    {% endif %}
+    <div class="services-grid animate-up delay-3" id="citasList">
         {% for cita in citas %}
-            <div class="card-modern" style="border-left: 4px solid {% if cita.estado == 'Pendiente' %}#F59E0B{% elif cita.estado == 'Confirmada' %}#10B981{% else %}#EF4444{% endif %};">
+            <div class="card-modern cita-card" data-cita-status="{{ cita.estado|lower }}" style="border-left: 4px solid {% if cita.estado == 'Pendiente' %}#F59E0B{% elif cita.estado == 'Confirmada' %}#10B981{% else %}#EF4444{% endif %};">
                 <div class="card-header">
                     <h3>{{ cita.motivo }}</h3>
                     <span class="badge-status 
@@ -99,5 +107,42 @@
                 <p>Usa el formulario de arriba para agendar tu primera consulta con un profesional.</p>
             </div>
         {% endfor %}
+        <div class="empty-state filtered-empty-state" id="filteredCitasEmpty" aria-live="polite" hidden>
+            <i class="fa-regular fa-calendar-xmark"></i>
+            <h3>No hay citas con este estado</h3>
+            <p>Prueba con otro filtro para ver tus citas.</p>
+        </div>
     </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    (() => {
+        const filterButtons = document.querySelectorAll('[data-cita-filter]');
+        const citas = document.querySelectorAll('.cita-card');
+        const emptyState = document.getElementById('filteredCitasEmpty');
+        if (!filterButtons.length || !emptyState) return;
+
+        filterButtons.forEach(button => {
+            button.addEventListener('click', function() {
+                const selectedFilter = button.dataset.citaFilter;
+                let visibleCitas = 0;
+
+                citas.forEach(cita => {
+                    const isVisible = selectedFilter === 'todas'
+                        || cita.dataset.citaStatus === selectedFilter;
+                    cita.hidden = !isVisible;
+                    if (isVisible) visibleCitas += 1;
+                });
+
+                emptyState.hidden = visibleCitas > 0;
+                filterButtons.forEach(filterButton => {
+                    const isActive = filterButton === button;
+                    filterButton.classList.toggle('is-active', isActive);
+                    filterButton.setAttribute('aria-pressed', String(isActive));
+                });
+            });
+        });
+    })();
+</script>
 {% endblock %}
