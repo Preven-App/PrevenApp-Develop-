@@ -139,6 +139,58 @@ class AppointmentRequestNotificationTests(TestCase):
         self.assertContains(dashboard_response, 'Marcar todas como leídas')
         self.assertContains(dashboard_response, 'Limpiar notificaciones')
 
+    def test_professional_cancellation_reason_is_notified_and_visible_to_patient(self):
+        cita = Cita.objects.create(
+            usuario=self.patient,
+            profesional=self.professional,
+            motivo='Consulta',
+            fecha='2027-01-15',
+            hora='10:00',
+        )
+        self.client.force_login(self.professional_user)
+
+        response = self.client.post(
+            reverse('citas_profesional'),
+            {
+                'cita_id': cita.idCita,
+                'accion': 'cancelar',
+                'motivo_cancelacion': '  No podré atender en ese horario.  ',
+            },
+        )
+
+        self.assertRedirects(response, reverse('citas_profesional'))
+        cita.refresh_from_db()
+        self.assertEqual(cita.estado, 'Cancelada')
+        self.assertEqual(cita.motivo_cancelacion, 'No podré atender en ese horario.')
+        notification = Notificacion.objects.get(usuario=self.patient)
+        self.assertIn(cita.motivo_cancelacion, notification.mensaje)
+
+        self.client.force_login(self.patient)
+        patient_response = self.client.get(reverse('citas'))
+        self.assertContains(patient_response, 'Motivo de cancelación')
+        self.assertContains(patient_response, cita.motivo_cancelacion)
+
+    def test_professional_cannot_cancel_without_a_reason(self):
+        cita = Cita.objects.create(
+            usuario=self.patient,
+            profesional=self.professional,
+            motivo='Consulta',
+            fecha='2027-01-15',
+            hora='10:00',
+        )
+        self.client.force_login(self.professional_user)
+
+        response = self.client.post(
+            reverse('citas_profesional'),
+            {'cita_id': cita.idCita, 'accion': 'cancelar'},
+        )
+
+        self.assertRedirects(response, reverse('citas_profesional'))
+        cita.refresh_from_db()
+        self.assertEqual(cita.estado, 'Pendiente')
+        self.assertEqual(cita.motivo_cancelacion, '')
+        self.assertFalse(Notificacion.objects.filter(usuario=self.patient).exists())
+
 
 class ProfessionalDashboardStatsTests(TestCase):
     def setUp(self):

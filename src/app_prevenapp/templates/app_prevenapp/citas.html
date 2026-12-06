@@ -85,6 +85,12 @@
                         <strong>Tus notas:</strong> {{ cita.notas }}
                     </div>
                 {% endif %}
+
+                {% if cita.estado == 'Cancelada' and cita.motivo_cancelacion %}
+                    <div class="card-desc" style="background: #FEF2F2; padding: 10px; border-radius: 8px; border: 1px solid #FECACA; color: #991B1B;">
+                        <strong>Motivo de cancelación:</strong> {{ cita.motivo_cancelacion }}
+                    </div>
+                {% endif %}
             </div>
         {% empty %}
             <div class="empty-state">

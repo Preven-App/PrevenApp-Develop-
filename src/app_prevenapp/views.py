@@ -879,10 +879,10 @@ def citas_profesional(request):
         accion = request.POST.get('accion') # 'confirmar' o 'cancelar'
         
         cita = Cita.objects.filter(idCita=cita_id, profesional=profesional).first()
-        if cita:
+        if cita and cita.estado == 'Pendiente':
             if accion == 'confirmar':
                 cita.estado = 'Confirmada'
-                # 🔴 CREAR NOTIFICACIÓN
+                cita.save()
                 Notificacion.objects.create(
                     usuario=cita.usuario,
                     titulo="Cita Confirmada",
@@ -892,18 +892,27 @@ def citas_profesional(request):
                 )
                 messages.success(request, 'Cita confirmada exitosamente.')
             elif accion == 'cancelar':
-                cita.estado = 'Cancelada'
-                # 🔴 CREAR NOTIFICACIÓN
-                Notificacion.objects.create(
-                    usuario=cita.usuario,
-                    titulo="Cita Cancelada",
-                    mensaje=f"Lo sentimos, tu cita para '{cita.motivo}' ha sido cancelada. Por favor, agenda una nueva.",
-                    tipo='cita',
-                    url_destino='/citas/'
-                )
-                messages.warning(request, 'Cita cancelada.')
-            
-            cita.save()
+                motivo_cancelacion = request.POST.get('motivo_cancelacion', '').strip()
+                if not motivo_cancelacion:
+                    messages.error(request, 'Debes indicar el motivo de la cancelación.')
+                elif len(motivo_cancelacion) > 500:
+                    messages.error(request, 'El motivo no puede superar los 500 caracteres.')
+                else:
+                    cita.estado = 'Cancelada'
+                    cita.motivo_cancelacion = motivo_cancelacion
+                    cita.save()
+                    Notificacion.objects.create(
+                        usuario=cita.usuario,
+                        titulo="Cita Cancelada",
+                        mensaje=(
+                            f"Tu cita para '{cita.motivo}' del {cita.fecha} a las "
+                            f"{cita.hora} fue cancelada por el profesional. "
+                            f"Motivo: {motivo_cancelacion}"
+                        ),
+                        tipo='cita',
+                        url_destino='/citas/'
+                    )
+                    messages.warning(request, 'Cita cancelada.')
         return redirect('citas_profesional')
 
     # Traemos todas las citas de este profesional, ordenadas por las pendientes primero

@@ -254,6 +254,7 @@ class Cita(models.Model):
     fecha = models.DateField()
     hora = models.TimeField()
     notas = models.TextField(blank=True, null=True)
+    motivo_cancelacion = models.CharField(max_length=500, blank=True, default='')
     estado = models.CharField(max_length=20, choices=ESTADOS, default='Pendiente')
     creada_en = models.DateTimeField(auto_now_add=True, null=True, blank=True)
 
