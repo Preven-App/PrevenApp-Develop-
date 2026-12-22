@@ -1,4 +1,6 @@
 import json
+import logging
+import os
 import re
 import urllib.error
 import urllib.request
@@ -7,11 +9,13 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.decorators import login_required
-from django.db import transaction
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django.db import DatabaseError, transaction
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
-from django.utils import timezone
+from django.utils import timezone, dateparse
 from django.views.decorators.http import require_POST
 
 from .models import (
@@ -19,6 +23,14 @@ from .models import (
     Recurso, RecursoFavorito, Rol, Tip, Usuario, Reporte, HorarioProfesional,
     Chat, Mensaje, SalaChat, UsuarioChat, Servicio, TipFavorito, Notificacion
 )
+from .models import DOCUMENT_TYPES, PROFESSIONAL_SPECIALTIES
+from .professional_emails import notify_registration
+
+
+logger = logging.getLogger(__name__)
+
+MAX_PROFESSIONAL_UPLOAD_SIZE = 5 * 1024 * 1024
+PROFESSIONAL_DOCUMENT_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.pdf'}
 
 SYSTEM_PROMPT_PREVENAPP = (
     "Eres el Asistente Virtual de PrevenApp, enfocado exclusivamente en "
@@ -68,6 +80,32 @@ def login_view(request):
                 pass
 
         role_name = (user.rol.nombre or '').strip().lower() if user and user.rol else ''
+        professional = (
+            Profesional.objects.filter(usuario=user).first()
+            if user and role_name == 'profesional'
+            else None
+        )
+        if professional and professional.estado != 'Activo':
+            if professional.estado == 'Rechazado':
+                messages.error(
+                    request,
+                    'Tu registro profesional fue rechazado. Revisa el correo registrado para conocer el motivo.',
+                )
+            else:
+                messages.error(
+                    request,
+                    'Tu registro profesional está pendiente de aprobación por un administrador.',
+                )
+            return render(
+                request,
+                'app_prevenapp/login.html',
+                {
+                    'login_email': login_input,
+                    'login_role': 'profesional',
+                    'professional_specialties': PROFESSIONAL_SPECIALTIES,
+                },
+            )
+
         role_matches = {
             'usuario': role_name in ('adolescente', 'usuario') and not user.is_staff and not user.is_superuser if user else False,
             'profesional': role_name == 'profesional' and not user.is_staff and not user.is_superuser if user else False,
@@ -92,26 +130,107 @@ def login_view(request):
                 {
                     'login_email': login_input,
                     'login_role': selected_role if selected_role in ('usuario', 'profesional', 'admin') else 'usuario',
+                    'professional_specialties': PROFESSIONAL_SPECIALTIES,
                 },
             )
 
-    return render(request, 'app_prevenapp/login.html')
+    return render(
+        request,
+        'app_prevenapp/login.html',
+        {'professional_specialties': PROFESSIONAL_SPECIALTIES},
+    )
 
 
 def register_view(request):
     if request.method == 'POST':
-        email = request.POST.get('email')
-        password = request.POST.get('password')
-        first_name = request.POST.get('first_name')
-        last_name = request.POST.get('last_name')
-        role_select = request.POST.get('role_select')
+        email = request.POST.get('email', '').strip().lower()
+        password = request.POST.get('password', '')
+        first_name = request.POST.get('first_name', '').strip()
+        last_name = request.POST.get('last_name', '').strip()
+        role_select = request.POST.get('role_select', 'usuario')
 
-        if Usuario.objects.filter(email=email).exists():
+        if not email or not first_name or not last_name:
+            messages.error(request, 'Completa nombres, apellidos y correo electrónico.')
+            return redirect('login')
+        try:
+            validate_email(email)
+        except ValidationError:
+            messages.error(request, 'Ingresa un correo electrónico válido.')
+            return redirect('login')
+
+        if Usuario.objects.filter(Q(email__iexact=email) | Q(correo__iexact=email)).exists():
             messages.error(request, 'Este correo ya está registrado.')
             return redirect('login')
 
-        if len(password) < 10 or not re.search(r'[A-Z]', password) or len(re.findall(r'\d', password)) < 5 or not re.search(r'[^A-Za-z0-9]', password):
+        if (
+            len(password) < 10
+            or not re.search(r'[A-Z]', password)
+            or len(re.findall(r'\d', password)) < 5
+            or not re.search(r'[^A-Za-z0-9]', password)
+        ):
             messages.error(request, 'La contraseña no cumple con los requisitos de seguridad.')
+            return redirect('login')
+
+        professional_data = {}
+        if role_select == 'profesional':
+            specialty = request.POST.get('specialty', '')
+            document_type = request.POST.get('document_type', '')
+            document_number = request.POST.get('document_id', '').strip()
+            license_number = request.POST.get('license', '').strip()
+            birth_date_value = request.POST.get('birth_date', '').strip()
+            try:
+                birth_date = dateparse.parse_date(birth_date_value) if birth_date_value else None
+            except ValueError:
+                birth_date = None
+
+            if specialty not in dict(PROFESSIONAL_SPECIALTIES):
+                messages.error(request, 'Selecciona una especialidad válida.')
+                return redirect('login')
+            if document_type not in dict(DOCUMENT_TYPES) or not document_number:
+                messages.error(request, 'Indica un tipo y número de documento válidos.')
+                return redirect('login')
+            if birth_date_value and (birth_date is None or birth_date > timezone.localdate()):
+                messages.error(request, 'La fecha de nacimiento no es válida.')
+                return redirect('login')
+            if request.POST.get('declaracion_aceptada') != 'on':
+                messages.error(request, 'Debes aceptar la declaración, el tratamiento de datos y los términos.')
+                return redirect('login')
+
+            identity_pdf = request.FILES.get('identity_pdf')
+            credential_file = request.FILES.get('credential_file')
+            if not identity_pdf:
+                messages.error(request, 'Adjunta el documento de identidad en formato PDF.')
+                return redirect('login')
+            if not credential_file:
+                messages.error(request, 'Adjunta la credencial, certificado ReTHUS o diploma.')
+                return redirect('login')
+
+            uploads = [
+                ('documento de identidad PDF', identity_pdf, {'.pdf'}),
+                ('credencial profesional', credential_file, PROFESSIONAL_DOCUMENT_EXTENSIONS),
+            ]
+            for label, uploaded_file, allowed_extensions in uploads:
+                if uploaded_file is None:
+                    continue
+                extension = os.path.splitext(uploaded_file.name)[1].lower()
+                if extension not in allowed_extensions:
+                    messages.error(request, f'El archivo de {label} debe tener un formato permitido.')
+                    return redirect('login')
+                if uploaded_file.size > MAX_PROFESSIONAL_UPLOAD_SIZE:
+                    messages.error(request, f'El archivo de {label} no puede superar 5 MB.')
+                    return redirect('login')
+
+            professional_data = {
+                'specialty': specialty,
+                'document_type': document_type,
+                'document_number': document_number,
+                'license_number': license_number,
+                'birth_date': birth_date,
+                'identity_pdf': identity_pdf,
+                'credential_file': credential_file,
+            }
+        elif role_select != 'usuario':
+            messages.error(request, 'Selecciona un tipo de cuenta válido.')
             return redirect('login')
 
         try:
@@ -127,6 +246,7 @@ def register_view(request):
                     correo=email,
                     nombres=first_name,
                     apellidos=last_name,
+                    fecha_nacimiento=professional_data.get('birth_date'),
                     rol=rol_db,
                     estado='Activo'
                 )
@@ -147,38 +267,57 @@ def register_view(request):
                 nuevo_usuario.save()
 
                 if role_select == 'profesional':
-                    nombre_especialidad = request.POST.get('specialty', '').strip()
-                    documento = request.POST.get('document_id')
-                    licencia = request.POST.get('license')
-
-                    if not nombre_especialidad or not documento or not licencia:
-                        raise ValueError("Faltan campos obligatorios de profesional.")
-
-                    nombre_especialidad_limpio = nombre_especialidad.strip().capitalize()
-                    especialidad_db, _ = Especialidad.objects.get_or_create(nombre=nombre_especialidad_limpio)
+                    especialidad_db, _ = Especialidad.objects.get_or_create(
+                        nombre=professional_data['specialty']
+                    )
 
                     nuevo_profesional = Profesional(
                         usuario=nuevo_usuario,
                         especialidad=especialidad_db,
-                        documento_identidad=documento,
-                        credencial_profesional=licencia,
-                        estado='Pendiente'
+                        tipo_documento=professional_data['document_type'],
+                        documento_identidad=professional_data['document_number'],
+                        documento_pdf=professional_data['identity_pdf'],
+                        credencial_profesional=professional_data['license_number'],
+                        archivo_credencial=professional_data['credential_file'],
+                        declaracion_aceptada=True,
+                        fecha_declaracion=timezone.now(),
+                        estado='Pendiente',
                     )
                     nuevo_profesional.save()
 
+            if role_select == 'profesional':
+                user_email_sent, admin_email_sent = notify_registration(nuevo_profesional, request)
+                messages.success(
+                    request,
+                    'Tu registro se envió correctamente y está pendiente de revisión por un administrador. '
+                    'Te notificaremos por correo cuando haya una decisión.',
+                )
+                if not user_email_sent or not admin_email_sent:
+                    messages.warning(
+                        request,
+                        'El registro quedó guardado, pero no se pudo enviar uno de los correos de notificación. '
+                        'El equipo administrador debe revisar la configuración del correo.',
+                    )
+                return redirect('login')
+
             login(request, nuevo_usuario, backend='django.contrib.auth.backends.ModelBackend')
             messages.success(request, '¡Registro exitoso!')
+            return redirect('dashboard_usuario')
 
-            if role_select == 'profesional':
-                return redirect('dashboard_profesional')
-            else:
-                return redirect('dashboard_usuario')
-
-        except Exception as e:
-            messages.error(request, f'Ocurrió un error al registrarse: {str(e)}')
+        except (ValidationError, ValueError):
+            logger.exception('Datos inválidos al registrar una cuenta.')
+            messages.error(request, 'No fue posible guardar el registro. Revisa los datos e inténtalo de nuevo.')
+            return redirect('login')
+        except (DatabaseError, OSError):
+            logger.exception('Error de base de datos o archivos al registrar una cuenta.')
+            messages.error(request, 'Ocurrió un error al registrarse. Inténtalo de nuevo.')
             return redirect('login')
 
-    return render(request, 'app_prevenapp/login.html')
+    return render(
+        request,
+        'app_prevenapp/login.html',
+        {'professional_specialties': PROFESSIONAL_SPECIALTIES},
+    )
 
 def explorar_anonimo(request):
     

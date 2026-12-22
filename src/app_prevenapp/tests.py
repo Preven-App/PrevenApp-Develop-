@@ -1,6 +1,10 @@
 from datetime import timedelta
 
-from django.test import TestCase
+from django.contrib import admin
+from django.contrib.messages.storage.cookie import CookieStorage
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core import mail
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -17,6 +21,7 @@ from .models import (
     Tip,
     Usuario,
 )
+from .admin import ProfesionalAdmin
 
 
 class TipNotificationTests(TestCase):
@@ -80,6 +85,319 @@ class TipNotificationTests(TestCase):
             1,
         )
         self.assertContains(self.client.get(reverse('lista_tips')), 'Aprobado')
+
+
+@override_settings(
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+    DEFAULT_FROM_EMAIL='PrevenApp <no-reply@example.com>',
+)
+class ProfessionalRegistrationTests(TestCase):
+    def setUp(self):
+        self.payload = {
+            'role_select': 'profesional',
+            'first_name': 'Ana',
+            'last_name': 'Médica',
+            'email': 'ana@example.com',
+            'password': 'Strong12345!',
+            'birth_date': '1990-04-15',
+            'specialty': 'Medicina Materno-Fetal',
+            'document_type': 'CC',
+            'document_id': '123456789',
+            'license': 'RETHUS-123',
+            'declaracion_aceptada': 'on',
+        }
+
+    def _pdf(self, name):
+        return SimpleUploadedFile(name, b'%PDF-test', content_type='application/pdf')
+
+    def test_registration_form_lists_requested_specialties(self):
+        response = self.client.get(reverse('login'))
+
+        for specialty in (
+            'Ginecología y Obstetricia',
+            'Medicina Materno-Fetal',
+            'Perinatología',
+            'Medicina Familiar',
+            'Neonatología',
+            'Pediatría',
+            'Medicina Reproductiva e Infertilidad',
+            'Genética Médica',
+            'Enfermería Materno-Perinatal',
+            'Enfermería Neonatal',
+            'Nutrición y Dietética',
+            'Fisioterapia',
+            'Psicología',
+        ):
+            self.assertContains(response, f'>{specialty}</option>')
+
+    def test_registration_creates_pending_profile_and_sends_notifications(self):
+        staff_user = Usuario.objects.create_user(
+            username='admin',
+            email='admin@example.com',
+            password='admin-password',
+            is_staff=True,
+        )
+        response = self.client.post(
+            reverse('register'),
+            {
+                **self.payload,
+                'identity_pdf': self._pdf('identity.pdf'),
+                'credential_file': self._pdf('credential.pdf'),
+            },
+        )
+
+        self.assertRedirects(response, reverse('login'))
+        professional = Profesional.objects.select_related('usuario').get()
+        self.assertEqual(professional.estado, 'Pendiente')
+        self.assertEqual(professional.tipo_documento, 'CC')
+        self.assertEqual(professional.usuario.fecha_nacimiento.isoformat(), '1990-04-15')
+        self.assertTrue(professional.documento_pdf.name)
+        self.assertTrue(professional.archivo_credencial.name)
+        self.assertFalse(self.client.session.get('_auth_user_id'))
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertIn('pendiente de revisión', mail.outbox[0].body)
+        self.assertIn('Medicina Materno-Fetal', mail.outbox[1].body)
+        self.assertIn('Número de documento: 123456789', mail.outbox[1].body)
+
+        document_url = reverse(
+            'admin:app_prevenapp_profesional_document',
+            args=(professional.pk, 'documento_pdf'),
+        )
+        self.assertEqual(self.client.get(document_url).status_code, 302)
+        self.client.force_login(staff_user)
+        document_response = self.client.get(document_url)
+        self.assertEqual(document_response.status_code, 200)
+        self.assertEqual(b''.join(document_response.streaming_content), b'%PDF-test')
+
+        self.client.logout()
+        login_response = self.client.post(
+            reverse('login'),
+            {'email': 'ana@example.com', 'password': self.payload['password'], 'role_tab': 'profesional'},
+        )
+        self.assertEqual(login_response.status_code, 200)
+        self.assertContains(login_response, 'pendiente de aprobación')
+        self.assertFalse(self.client.session.get('_auth_user_id'))
+
+        for field in (professional.documento_pdf, professional.archivo_credencial):
+            field.storage.delete(field.name)
+
+    def test_professional_registration_requires_identity_and_credential_files(self):
+        response = self.client.post(
+            reverse('register'),
+            {
+                **self.payload,
+                'identity_front': SimpleUploadedFile('front.jpg', b'image'),
+                'identity_back': SimpleUploadedFile('back.jpg', b'image'),
+                'credential_file': self._pdf('credential.pdf'),
+            },
+        )
+
+        self.assertRedirects(response, reverse('login'))
+        self.assertFalse(Profesional.objects.exists())
+        self.assertFalse(Usuario.objects.filter(email='ana@example.com').exists())
+
+    def test_admin_rejection_saves_reason_and_emails_professional(self):
+        user = Usuario.objects.create_user(
+            username='ana@example.com',
+            email='ana@example.com',
+            password='Strong12345!',
+            nombres='Ana',
+            rol=Rol.objects.create(nombre='Profesional'),
+        )
+        professional = Profesional.objects.create(
+            usuario=user,
+            especialidad=Especialidad.objects.create(nombre='Medicina general'),
+            documento_identidad='123456789',
+            credencial_profesional='RETHUS-123',
+        )
+        admin_user = Usuario.objects.create_user(
+            username='admin',
+            password='admin-password',
+            is_staff=True,
+        )
+        request = RequestFactory().post(
+            '/admin/app_prevenapp/profesional/',
+            {'motivo_rechazo': 'No fue posible verificar la credencial.'},
+        )
+        request.user = admin_user
+        request._messages = CookieStorage(request)
+
+        ProfesionalAdmin(Profesional, admin.site).rechazar_registros(
+            request,
+            Profesional.objects.filter(pk=professional.pk),
+        )
+
+        professional.refresh_from_db()
+        self.assertEqual(professional.estado, 'Rechazado')
+        self.assertEqual(professional.motivo_rechazo, 'No fue posible verificar la credencial.')
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(professional.motivo_rechazo, mail.outbox[0].body)
+
+    def test_admin_approval_activates_profile_and_emails_professional(self):
+        user = Usuario.objects.create_user(
+            username='ana@example.com',
+            email='ana@example.com',
+            password='Strong12345!',
+            nombres='Ana',
+            rol=Rol.objects.create(nombre='Profesional'),
+        )
+        professional = Profesional.objects.create(
+            usuario=user,
+            especialidad=Especialidad.objects.create(nombre='Medicina general'),
+            documento_identidad='123456789',
+        )
+        request = RequestFactory().post('/admin/app_prevenapp/profesional/')
+        request.user = Usuario.objects.create_user(
+            username='admin',
+            password='admin-password',
+            is_staff=True,
+        )
+        request._messages = CookieStorage(request)
+
+        ProfesionalAdmin(Profesional, admin.site).aprobar_registros(
+            request,
+            Profesional.objects.filter(pk=professional.pk),
+        )
+
+        professional.refresh_from_db()
+        self.assertEqual(professional.estado, 'Activo')
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('aprobado', mail.outbox[0].subject)
+
+
+class ProfessionalAdminNavigationTests(TestCase):
+    def test_sidebar_links_directly_to_pending_professional_requests(self):
+        admin_user = Usuario.objects.create_superuser(
+            username='admin-navigation',
+            email='admin-navigation@example.com',
+            password='admin-password',
+        )
+        professional_role = Rol.objects.create(nombre='Profesional')
+        specialty = Especialidad.objects.create(nombre='Medicina')
+        pending_user = Usuario.objects.create_user(
+            username='pending-professional',
+            password='professional-password',
+            rol=professional_role,
+        )
+        active_user = Usuario.objects.create_user(
+            username='active-professional',
+            password='professional-password',
+            rol=professional_role,
+        )
+        pending_professional = Profesional.objects.create(
+            usuario=pending_user,
+            especialidad=specialty,
+            documento_identidad='PENDING-123',
+            credencial_profesional='LIC-PENDING',
+            estado='Pendiente',
+        )
+        Profesional.objects.create(
+            usuario=active_user,
+            especialidad=specialty,
+            documento_identidad='ACTIVE-123',
+            credencial_profesional='LIC-ACTIVE',
+            estado='Activo',
+        )
+        self.client.force_login(admin_user)
+
+        dashboard_response = self.client.get(reverse('admin:index'))
+        navigation = dashboard_response.context['sidebar_navigation']
+        pending_link = next(
+            item['link']
+            for group in navigation
+            for item in group['items']
+            if item['title'] == 'Solicitudes profesionales'
+        )
+        self.assertIn('estado__exact=Pendiente', pending_link)
+
+        requests_response = self.client.get(pending_link)
+        self.assertEqual(requests_response.status_code, 200)
+        results = list(requests_response.context['cl'].result_list)
+        self.assertEqual([professional.pk for professional in results], [pending_professional.pk])
+
+
+@override_settings(
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+    DEFAULT_FROM_EMAIL='PrevenApp <no-reply@example.com>',
+)
+class ProfessionalAdminActionWorkflowTests(TestCase):
+    def setUp(self):
+        admin_user = Usuario.objects.create_superuser(
+            username='review-admin',
+            email='review-admin@example.com',
+            password='admin-password',
+        )
+        professional_user = Usuario.objects.create_user(
+            username='review-professional',
+            email='review-professional@example.com',
+            password='professional-password',
+            nombres='Profesional',
+            rol=Rol.objects.create(nombre='Profesional'),
+        )
+        self.professional = Profesional.objects.create(
+            usuario=professional_user,
+            especialidad=Especialidad.objects.create(nombre='Medicina'),
+            documento_identidad='REVIEW-123',
+            estado='Pendiente',
+        )
+        self.client.force_login(admin_user)
+        self.changelist_url = reverse('admin:app_prevenapp_profesional_changelist')
+
+    def _submit_action(self, action, reason=''):
+        return self.client.post(
+            self.changelist_url,
+            {
+                'action': action,
+                '_selected_action': [str(self.professional.pk)],
+                'index': '0',
+                'select_across': '0',
+                'motivo_rechazo': reason,
+            },
+            follow=True,
+        )
+
+    def test_changelist_displays_decision_actions_and_rejection_reason(self):
+        response = self.client.get(self.changelist_url)
+
+        self.assertContains(response, 'Aprobar registros profesionales seleccionados')
+        self.assertContains(response, 'Rechazar registros profesionales seleccionados')
+        self.assertContains(response, 'name="motivo_rechazo"')
+        self.assertContains(response, 'name="index"')
+        self.assertContains(response, 'css/custom_admin.css')
+        self.assertContains(response, 'Motivo del rechazo (obligatorio para rechazar)')
+
+    def test_rejection_requires_a_reason(self):
+        response = self._submit_action('rechazar_registros')
+
+        self.professional.refresh_from_db()
+        self.assertEqual(self.professional.estado, 'Pendiente')
+        self.assertContains(response, 'Escribe el motivo del rechazo')
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_admin_can_approve_or_reject_from_the_changelist(self):
+        response = self._submit_action(
+            'rechazar_registros',
+            'No fue posible verificar la credencial.',
+        )
+
+        self.professional.refresh_from_db()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.professional.estado, 'Rechazado')
+        self.assertEqual(
+            self.professional.motivo_rechazo,
+            'No fue posible verificar la credencial.',
+        )
+        self.assertIn(self.professional.motivo_rechazo, mail.outbox[0].body)
+
+        self.professional.estado = 'Pendiente'
+        self.professional.motivo_rechazo = ''
+        self.professional.save(update_fields=('estado', 'motivo_rechazo'))
+        response = self._submit_action('aprobar_registros')
+
+        self.professional.refresh_from_db()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.professional.estado, 'Activo')
+        self.assertIn('aprobado', mail.outbox[-1].subject)
 
 
 class AppointmentRequestNotificationTests(TestCase):
@@ -384,6 +702,7 @@ class LoginFeedbackTests(TestCase):
             especialidad=Especialidad.objects.create(nombre='Medicina'),
             documento_identidad='LOGIN-123',
             credencial_profesional='LIC-LOGIN-123',
+            estado='Activo',
         )
 
         wrong_tab_response = self.client.post(

@@ -2,6 +2,42 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.conf import settings
 
+from .storage import PrivateProfessionalDocumentStorage
+
+
+PROFESSIONAL_SPECIALTIES = (
+    ('Medicina general', 'Medicina general'),
+    ('Enfermería', 'Enfermería'),
+    ('Psicología', 'Psicología'),
+    ('Ginecología y Obstetricia', 'Ginecología y Obstetricia'),
+    ('Medicina Materno-Fetal', 'Medicina Materno-Fetal'),
+    ('Perinatología', 'Perinatología'),
+    ('Medicina Familiar', 'Medicina Familiar'),
+    ('Neonatología', 'Neonatología'),
+    ('Pediatría', 'Pediatría'),
+    ('Medicina Reproductiva e Infertilidad', 'Medicina Reproductiva e Infertilidad'),
+    ('Genética Médica', 'Genética Médica'),
+    ('Enfermería Materno-Perinatal', 'Enfermería Materno-Perinatal'),
+    ('Enfermería Neonatal', 'Enfermería Neonatal'),
+    ('Odontología', 'Odontología'),
+    ('Bacteriología', 'Bacteriología'),
+    ('Fisioterapia', 'Fisioterapia'),
+    ('Nutrición y Dietética', 'Nutrición y Dietética'),
+    ('Terapia ocupacional', 'Terapia ocupacional'),
+    ('Fonoaudiología', 'Fonoaudiología'),
+    ('Optometría', 'Optometría'),
+    ('Instrumentación quirúrgica', 'Instrumentación quirúrgica'),
+    ('Terapia respiratoria', 'Terapia respiratoria'),
+)
+
+DOCUMENT_TYPES = (
+    ('CC', 'Cédula de ciudadanía'),
+    ('CE', 'Cédula de extranjería'),
+    ('PA', 'Pasaporte'),
+    ('PEP', 'Permiso especial de permanencia'),
+    ('PPT', 'Permiso por protección temporal'),
+)
+
 # ==========================================
 # 1. USUARIOS Y ROLES
 # ==========================================
@@ -19,6 +55,7 @@ class Usuario(AbstractUser):
     nombres = models.CharField(max_length=45, null=True, blank=True)
     apellidos = models.CharField(max_length=45, null=True, blank=True)
     correo = models.EmailField(max_length=100, null=True, blank=True)
+    fecha_nacimiento = models.DateField(null=True, blank=True)
     telefono = models.CharField(max_length=20, null=True, blank=True)
     edad = models.IntegerField(null=True, blank=True)
     sexo = models.CharField(max_length=20, null=True, blank=True)
@@ -56,15 +93,44 @@ class Profesional(models.Model):
     idProfesional = models.AutoField(primary_key=True)
     usuario = models.OneToOneField(Usuario, on_delete=models.CASCADE, db_column='Usuario_idUsuario')
     especialidad = models.ForeignKey(Especialidad, on_delete=models.PROTECT, db_column='Especialidad_idEspecialidad')
+    tipo_documento = models.CharField(max_length=3, choices=DOCUMENT_TYPES, default='CC')
     documento_identidad = models.CharField(max_length=20)
-    credencial_profesional = models.CharField(max_length=50)
+    documento_frente = models.FileField(
+        upload_to='identidad/',
+        storage=PrivateProfessionalDocumentStorage(),
+        null=True,
+        blank=True,
+    )
+    documento_reverso = models.FileField(
+        upload_to='identidad/',
+        storage=PrivateProfessionalDocumentStorage(),
+        null=True,
+        blank=True,
+    )
+    documento_pdf = models.FileField(
+        upload_to='identidad/',
+        storage=PrivateProfessionalDocumentStorage(),
+        null=True,
+        blank=True,
+    )
+    credencial_profesional = models.CharField(max_length=50, blank=True)
+    archivo_credencial = models.FileField(
+        upload_to='credenciales/',
+        storage=PrivateProfessionalDocumentStorage(),
+        null=True,
+        blank=True,
+    )
+    declaracion_aceptada = models.BooleanField(default=False)
+    fecha_declaracion = models.DateTimeField(null=True, blank=True)
 
     ESTADOS = [
         ('Pendiente', 'Pendiente'),
         ('Activo', 'Activo'),
         ('Inactivo', 'Inactivo'),
+        ('Rechazado', 'Rechazado'),
     ]
     estado = models.CharField(max_length=20, choices=ESTADOS, default='Pendiente', null=True, blank=True)
+    motivo_rechazo = models.TextField(blank=True, default='')
 
     def __str__(self):
         return f"Profesional: {self.usuario.nombres} {self.usuario.apellidos}"

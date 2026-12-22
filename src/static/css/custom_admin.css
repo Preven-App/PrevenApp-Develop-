@@ -31,3 +31,9 @@
 
 .bg-purple-500\/20 { background-color: rgba(168, 85, 247, 0.2) !important; }
 .text-purple-400 { color: #c084fc !important; }
+
+#changelist-actions button[name="index"] {
+    display: flex !important;
+    min-height: 40px;
+    white-space: nowrap;
+}

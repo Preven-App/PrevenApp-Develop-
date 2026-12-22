@@ -4,12 +4,13 @@ Django settings for pr_prevenapp project.
 import os
 from pathlib import Path
 
+import dotenv
 from django.templatetags.static import static
 from django.urls import reverse_lazy
+from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
-from dotenv import load_dotenv
 
-load_dotenv()
+dotenv.load_dotenv()
 
 # API de Groq para el chatbot (se carga desde .env o variable de entorno)
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
@@ -20,8 +21,8 @@ EMAIL_HOST = 'smtp.gmail.com'
 EMAIL_PORT = 465
 EMAIL_USE_SSL = True
 
-EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER')
-EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD')
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD')
 DEFAULT_FROM_EMAIL = f'PrevenApp <{EMAIL_HOST_USER}>'
 
 # Redirección por defecto después del login (fallback)
@@ -201,6 +202,14 @@ UNFOLD = {
                         "title": _("Dashboard"),
                         "icon": "dashboard",
                         "link": reverse_lazy("admin:index"),
+                    },
+                    {
+                        "title": _("Solicitudes profesionales"),
+                        "icon": "pending_actions",
+                        "link": format_lazy(
+                            "{}?estado__exact=Pendiente",
+                            reverse_lazy("admin:app_prevenapp_profesional_changelist"),
+                        ),
                     },
                 ],
             },

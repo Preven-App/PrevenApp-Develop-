@@ -17,8 +17,8 @@
     {% if messages %}
     <div id="toast-container">
         {% for message in messages %}
-            <div class="toast {% if message.tags == 'error' %}toast-error{% else %}toast-success{% endif %}">
-                <i class="fa-solid {% if message.tags == 'error' %}fa-circle-exclamation{% else %}fa-circle-check{% endif %}"></i>
+        <div class="toast {% if message.tags == 'error' %}toast-error{% elif message.tags == 'warning' %}toast-warning{% else %}toast-success{% endif %}">
+            <i class="fa-solid {% if message.tags == 'error' %}fa-circle-exclamation{% elif message.tags == 'warning' %}fa-triangle-exclamation{% else %}fa-circle-check{% endif %}"></i>
                 <span>{{ message }}</span>
             </div>
         {% endfor %}
@@ -34,7 +34,7 @@
              FORMULARIO DE REGISTRO (Inicialmente Oculto)
              ========================================== -->
         <div class="form-container sign-up-container">
-            <form method="POST" action="{% url 'register' %}">
+            <form method="POST" action="{% url 'register' %}" enctype="multipart/form-data">
                 {% csrf_token %}
                 <h2>Crear Cuenta</h2>
                 <p class="subtitle">Únete a nuestra comunidad segura</p>
@@ -95,27 +95,53 @@
 
                 <!-- Campos para Profesionales -->
                 <div id="fields-pro" class="dynamic-fields" style="display: none;">
-                   <div class="input-group">
+                    <div class="input-group">
+                        <i class="fa-regular fa-calendar"></i>
+                        <input type="date" name="birth_date" aria-label="Fecha de nacimiento (opcional)">
+                    </div>
+                    <div class="input-group">
                         <i class="fa-solid fa-stethoscope"></i>
                         <select name="specialty" required>
                             <option value="" disabled selected>Selecciona tu especialidad</option>
-                            <option value="Medicina">Medicina</option>
-                            <option value="Psicologia">Psicología</option>
-                            <option value="Enfermeria">Enfermería</option>
-                            <option value="Nutricion">Nutrición</option>
-                            <option value="Trabajo Social">Trabajo Social</option>
+                            {% for value, label in professional_specialties %}
+                                <option value="{{ value }}">{{ label }}</option>
+                            {% endfor %}
                         </select>
                     </div>
                     <div class="form-row">
                         <div class="input-group">
                             <i class="fa-regular fa-id-card"></i>
-                            <input type="text" name="document_id" placeholder="Documento">
+                            <select name="document_type" aria-label="Tipo de documento" required>
+                                <option value="" disabled selected>Tipo de documento</option>
+                                <option value="CC">Cédula de ciudadanía</option>
+                                <option value="CE">Cédula de extranjería</option>
+                                <option value="PA">Pasaporte</option>
+                                <option value="PEP">Permiso especial de permanencia</option>
+                                <option value="PPT">Permiso por protección temporal</option>
+                            </select>
                         </div>
                         <div class="input-group">
-                            <i class="fa-solid fa-certificate"></i>
-                            <input type="text" name="license" placeholder="Credencial">
+                            <i class="fa-regular fa-id-card"></i>
+                            <input type="text" name="document_id" placeholder="Número de documento" required>
                         </div>
                     </div>
+                    <div class="input-group">
+                        <i class="fa-solid fa-certificate"></i>
+                        <input type="text" name="license" placeholder="N.º tarjeta profesional / ReTHUS (si aplica)">
+                    </div>
+                    <p class="upload-hint">Adjunta el documento de identidad en formato PDF (máx. 5 MB).</p>
+                    <div class="input-group">
+                        <label for="identity-pdf">Documento de identidad en PDF</label>
+                        <input id="identity-pdf" type="file" name="identity_pdf" accept=".pdf,application/pdf" required>
+                    </div>
+                    <div class="input-group">
+                        <label for="credential-file">Credencial, certificado ReTHUS o diploma (PDF, JPG o PNG)</label>
+                        <input id="credential-file" type="file" name="credential_file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required>
+                    </div>
+                    <label class="professional-consent">
+                        <input type="checkbox" name="declaracion_aceptada" required>
+                        Declaro que la información es verídica, autorizo el tratamiento de mis datos personales y acepto los términos y condiciones.
+                    </label>
                 </div>
 
                 <!-- Contraseña -->
