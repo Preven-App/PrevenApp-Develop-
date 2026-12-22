@@ -7,6 +7,7 @@ import smtplib
 import urllib.error
 import urllib.request
 from datetime import timedelta
+from pathlib import Path
 
 from django.conf import settings
 from django.contrib import messages
@@ -18,21 +19,25 @@ from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.db import DatabaseError, transaction
-from django.db.models import Q
-from django.http import JsonResponse
+from django.db.models import Count, Q
+from django.http import FileResponse, Http404, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
 from django.core.signing import BadSignature, TimestampSigner
+from django.urls import reverse
 from django.utils import timezone, dateparse
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from .models import (
     Categoria, Cita, ContactoEmergencia, Especialidad, Profesional,
     Recurso, RecursoFavorito, Rol, Tip, Usuario, Reporte, HorarioProfesional,
     Chat, Mensaje, SalaChat, UsuarioChat, Servicio, TipFavorito, Notificacion,
-    PasswordResetCode,
+    PasswordResetCode, SalaParticipante,
 )
 from .models import DOCUMENT_TYPES, PROFESSIONAL_SPECIALTIES
-from .forms import PasswordResetCodeForm, PasswordResetRequestForm
+from .forms import (
+    MensajeSalaForm, PasswordResetCodeForm, PasswordResetRequestForm,
+    SalaChatCreateForm, SalaEstadoForm,
+)
 from .professional_emails import notify_registration
 
 
@@ -773,12 +778,13 @@ def dashboard_profesional(request):
         estado='Aprobado',
     ).count()
 
-    salas = SalaChat.objects.filter(profesional=profesional).values(
+    salas = SalaChat.objects.filter(profesional=profesional).only(
         'idSala_chat',
+        'nombre',
         'tema',
     )
     titulos_salas = [
-        f"Sala #{sala['idSala_chat']}: {sala['tema'] or 'General'}"
+        f"Sala #{sala.idSala_chat}: {sala.nombre or sala.get_tema_display()}"
         for sala in salas
     ]
     chats_sala = Chat.objects.filter(
@@ -1080,119 +1086,586 @@ def eliminar_tip(request, id):
 # 4. VISTAS DE CHAT (SALAS)
 # ==========================================
 
-def _procesar_vista_sala_chat(request, sala_id, template_name, url_detalle_name, permitir_crear_sala):
-    salas = SalaChat.objects.select_related('profesional', 'profesional__usuario').order_by('-idSala_chat')
+CHAT_MESSAGE_RATE_LIMIT = 5
+CHAT_MESSAGE_RATE_WINDOW = timedelta(seconds=10)
+CHAT_ATTACHMENT_CONTENT_TYPES = {
+    '.pdf': 'application/pdf',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.webp': 'image/webp',
+}
 
-    if request.method == 'POST' and request.POST.get('accion') == 'crear_sala':
-        if not permitir_crear_sala:
-            messages.error(request, 'Solo los profesionales pueden crear salas.')
-            return redirect(url_detalle_name.replace('detalle_', '') if 'detalle_' in url_detalle_name else 'salas_chat_usuario')
 
-        tema = (request.POST.get('tema') or '').strip()
-        descripcion = (request.POST.get('descripcion') or '').strip()
-        profesional = getattr(request.user, 'profesional', None)
+def _active_chat_professional(user):
+    if not user.is_authenticated or not user.is_active:
+        return None
+    try:
+        professional = user.profesional
+    except Profesional.DoesNotExist:
+        return None
+    return professional if professional.estado == 'Activo' else None
 
-        if not profesional:
-            messages.error(request, 'Solo los profesionales pueden crear salas.')
-            return redirect('salas_chat')
 
-        if not tema:
-            messages.error(request, 'Debes escribir un tema para la sala.')
-            return redirect('salas_chat')
+def _is_chat_user(user):
+    role_name = (user.rol.nombre or '').strip().lower() if user.is_authenticated and user.rol else ''
+    return (
+        user.is_authenticated
+        and user.is_active
+        and not user.is_staff
+        and not user.is_superuser
+        and role_name in ('adolescente', 'usuario')
+    )
 
-        nueva_sala = SalaChat.objects.create(
-            profesional=profesional,
-            tema=tema,
-            descripcion=descripcion,
-            estado='Activa',
-            fecha=timezone.now()
+
+def _is_room_creator(professional, room):
+    return professional is not None and room.creador_id == professional.pk
+
+
+def _join_chat_room(room, user):
+    with transaction.atomic():
+        locked_room = SalaChat.objects.select_for_update().get(pk=room.pk)
+        membership = SalaParticipante.objects.filter(
+            sala=locked_room,
+            usuario=user,
+        ).first()
+        if membership:
+            return membership, False
+        participant_count = SalaParticipante.objects.filter(
+            sala=locked_room,
+            expulsado=False,
+        ).exclude(rol_en_sala='profesional').count()
+        if participant_count >= locked_room.max_participantes:
+            return None, True
+        membership = SalaParticipante.objects.create(
+            sala=locked_room,
+            usuario=user,
+            rol_en_sala='miembro',
+            last_read_at=timezone.now(),
         )
-        _obtener_o_crear_chat_de_sala(nueva_sala, request.user)
+        chat = _obtener_o_crear_chat_de_sala(locked_room, user)
+        UsuarioChat.objects.get_or_create(chat=chat, usuario=user)
+        return membership, False
 
-        # 🔴 CREAR NOTIFICACIONES PARA TODOS LOS ADOLESCENTES
-        adolescentes = Usuario.objects.filter(rol__nombre__iexact='Adolescente')
-        notificaciones = [
-            Notificacion(
-                usuario=adol,
-                titulo="Nueva Sala de Chat",
-                mensaje=f"Se ha abierto la sala '{tema}'. ¡Únete para conversar!",
-                tipo='chat',
-                url_destino=f'/salas/{nueva_sala.idSala_chat}/'
-            ) for adol in adolescentes
-        ]
-        Notificacion.objects.bulk_create(notificaciones)
 
-        messages.success(request, 'Sala creada correctamente.')
-        return redirect(url_detalle_name, sala_id=nueva_sala.idSala_chat)
+def _room_unread_count(room, user, membership):
+    if not membership or not membership.last_read_at:
+        return 0
+    return Mensaje.objects.filter(
+        sala=room,
+        created_at__gt=membership.last_read_at,
+        eliminado=False,
+    ).exclude(autor=user).count()
 
-    sala_activa = None
-    chat_activo = None
-    mensajes_sala = []
 
-    if sala_id is not None:
-        sala_activa = get_object_or_404(SalaChat, idSala_chat=sala_id)
-    elif salas.exists():
-        sala_activa = salas.first()
+def _positive_post_id(request, field_name):
+    try:
+        value = int(request.POST.get(field_name, ''))
+    except (TypeError, ValueError):
+        raise Http404
+    if value < 1:
+        raise Http404
+    return value
 
-    if sala_activa is not None:
-        chat_activo = _obtener_o_crear_chat_de_sala(sala_activa, request.user)
-        if request.method == 'POST' and request.POST.get('accion') == 'enviar_mensaje':
-            contenido = (request.POST.get('mensaje') or '').strip()
-            if contenido:
-                Mensaje.objects.create(
-                    chat=chat_activo,
+
+def _procesar_vista_sala_chat(
+    request,
+    sala_id,
+    template_name,
+    url_detalle_name,
+    es_profesional,
+    profesional=None,
+):
+    if es_profesional:
+        salas = SalaChat.objects.filter(
+            creador=profesional,
+        ).select_related('profesional__usuario', 'creador__usuario').annotate(
+            participant_count=Count(
+                'participantes',
+                filter=Q(
+                    participantes__expulsado=False,
+                ) & ~Q(participantes__rol_en_sala='profesional'),
+                distinct=True,
+            ),
+        ).order_by('-created_at', '-pk')
+    else:
+        salas = SalaChat.objects.exclude(estado='cerrada').select_related(
+            'profesional__usuario',
+            'creador__usuario',
+        ).annotate(
+            participant_count=Count(
+                'participantes',
+                filter=Q(
+                    participantes__expulsado=False,
+                ) & ~Q(participantes__rol_en_sala='profesional'),
+                distinct=True,
+            ),
+        ).order_by('-created_at', '-pk')
+
+    create_form = SalaChatCreateForm()
+    if request.method == 'POST' and request.POST.get('accion') == 'crear_sala':
+        if not es_profesional:
+            messages.error(request, 'Solo un profesional activo puede crear salas.')
+            return redirect('salas_chat_usuario')
+        create_form = SalaChatCreateForm(request.POST)
+        if create_form.is_valid():
+            with transaction.atomic():
+                new_room = create_form.save(commit=False)
+                new_room.profesional = profesional
+                new_room.creador = profesional
+                new_room.estado = 'activa'
+                new_room.fecha = timezone.now()
+                new_room.save()
+                SalaParticipante.objects.create(
+                    sala=new_room,
                     usuario=request.user,
-                    mensaje=contenido,
-                    fecha=timezone.now()
+                    rol_en_sala='profesional',
+                    last_read_at=timezone.now(),
                 )
-            return redirect(url_detalle_name, sala_id=sala_activa.idSala_chat)
+                chat = _obtener_o_crear_chat_de_sala(new_room, request.user)
+                UsuarioChat.objects.get_or_create(chat=chat, usuario=request.user)
 
-        mensajes_sala = Mensaje.objects.filter(chat=chat_activo).select_related('usuario').order_by('fecha', 'idMensaje')
+            adolescents = Usuario.objects.filter(
+                is_active=True,
+                rol__nombre__iexact='Adolescente',
+            )
+            Notificacion.objects.bulk_create([
+                Notificacion(
+                    usuario=adolescent,
+                    titulo='Nueva sala de chat',
+                    mensaje=f'Se abrió la sala "{new_room.nombre}". ¡Únete para conversar!',
+                    tipo='chat',
+                    url_destino=f'/usuario/salas/{new_room.pk}/',
+                )
+                for adolescent in adolescents
+            ])
+            messages.success(request, 'Sala creada correctamente.')
+            return redirect(url_detalle_name, sala_id=new_room.pk)
+        for field_errors in create_form.errors.values():
+            for error in field_errors:
+                messages.error(request, error)
+        return redirect('salas_chat')
 
-    contexto = {
-        'salas': salas,
-        'sala_activa': sala_activa,
-        'mensajes_sala': mensajes_sala,
-        'es_profesional': hasattr(request.user, 'profesional'),
+    room = None
+    chat = None
+    membership = None
+    mensajes_sala = []
+    mensajes_fijados = []
+    participantes_sala = []
+    can_send_message = False
+    can_manage_room = False
+    room_is_full = False
+    if sala_id is not None:
+        room = get_object_or_404(salas, pk=sala_id)
+        if not es_profesional:
+            membership = SalaParticipante.objects.filter(
+                sala=room,
+                usuario=request.user,
+            ).first()
+            if membership and membership.expulsado:
+                messages.error(request, 'No puedes acceder a una sala de la que fuiste expulsado.')
+                return redirect('salas_chat_usuario')
+            membership, room_is_full = _join_chat_room(room, request.user)
+            if room_is_full:
+                messages.warning(
+                    request,
+                    'La sala alcanzó su límite de participantes. Puedes leer la conversación, pero no enviar mensajes.',
+                )
+            if membership and membership.expulsado:
+                messages.error(request, 'No puedes acceder a una sala de la que fuiste expulsado.')
+                return redirect('salas_chat_usuario')
+        else:
+            membership, _ = SalaParticipante.objects.get_or_create(
+                sala=room,
+                usuario=request.user,
+                defaults={'rol_en_sala': 'profesional'},
+            )
+            if membership.rol_en_sala != 'profesional':
+                membership.rol_en_sala = 'profesional'
+
+        if membership:
+            membership.last_read_at = timezone.now()
+            membership.save(update_fields=('last_read_at', 'rol_en_sala'))
+
+        chat = _obtener_o_crear_chat_de_sala(room, request.user)
+        can_manage_room = es_profesional and _is_room_creator(profesional, room)
+        if request.method == 'POST':
+            action = request.POST.get('accion', '')
+            if action == 'actualizar_sala':
+                if not can_manage_room:
+                    messages.error(request, 'No tienes permiso para modificar esta sala.')
+                else:
+                    room_form = SalaEstadoForm(request.POST)
+                    if room_form.is_valid():
+                        current_participants = SalaParticipante.objects.filter(
+                            sala=room,
+                            expulsado=False,
+                        ).exclude(rol_en_sala='profesional').count()
+                        if room_form.cleaned_data['max_participantes'] < current_participants:
+                            messages.error(request, 'El cupo no puede ser menor al número actual de participantes.')
+                        else:
+                            room.estado = room_form.cleaned_data['estado']
+                            room.max_participantes = room_form.cleaned_data['max_participantes']
+                            room.save(update_fields=('estado', 'max_participantes'))
+                            messages.success(request, 'Se actualizó el estado y el cupo de la sala.')
+                    else:
+                        messages.error(request, 'Revisa el estado y el cupo seleccionados.')
+                return redirect(url_detalle_name, sala_id=room.pk)
+
+            if action in ('fijar_mensaje', 'eliminar_mensaje'):
+                if not can_manage_room:
+                    messages.error(request, 'Solo el profesional responsable puede moderar mensajes.')
+                    return redirect(url_detalle_name, sala_id=room.pk)
+                message_id = _positive_post_id(request, 'mensaje_id')
+                room_message = get_object_or_404(Mensaje, pk=message_id, sala=room)
+                if action == 'fijar_mensaje':
+                    room_message.fijado = not room_message.fijado
+                    room_message.save(update_fields=('fijado',))
+                    messages.success(
+                        request,
+                        'Mensaje fijado.' if room_message.fijado else 'Se quitó el mensaje fijado.',
+                    )
+                else:
+                    if room_message.archivo:
+                        room_message.archivo.delete(save=False)
+                    room_message.eliminado = True
+                    room_message.fijado = False
+                    room_message.mensaje = ''
+                    room_message.contenido = ''
+                    room_message.archivo = None
+                    room_message.save(update_fields=('eliminado', 'fijado', 'mensaje', 'contenido', 'archivo'))
+                    messages.success(request, 'Mensaje eliminado de la conversación.')
+                return redirect(url_detalle_name, sala_id=room.pk)
+
+            if action in ('silenciar_participante', 'expulsar_participante'):
+                if not can_manage_room:
+                    messages.error(request, 'Solo el profesional responsable puede moderar participantes.')
+                    return redirect(url_detalle_name, sala_id=room.pk)
+                target = get_object_or_404(
+                    SalaParticipante.objects.exclude(rol_en_sala='profesional'),
+                    pk=_positive_post_id(request, 'participante_id'),
+                    sala=room,
+                )
+                if action == 'silenciar_participante':
+                    target.silenciado_hasta = timezone.now() + timedelta(minutes=15)
+                    target.save(update_fields=('silenciado_hasta',))
+                    messages.success(request, 'Participante silenciado durante 15 minutos.')
+                else:
+                    target.expulsado = True
+                    target.save(update_fields=('expulsado',))
+                    messages.success(request, 'Participante expulsado de la sala.')
+                return redirect(url_detalle_name, sala_id=room.pk)
+
+            if action == 'enviar_mensaje':
+                form = MensajeSalaForm(request.POST, request.FILES)
+                now = timezone.now()
+                is_owner = es_profesional and _is_room_creator(profesional, room)
+                may_send = (
+                    room.estado == 'activa'
+                    and not room_is_full
+                    and (
+                        is_owner
+                        or (
+                            membership
+                            and membership.rol_en_sala in ('miembro', 'moderador')
+                            and not membership.expulsado
+                            and not (
+                                membership.silenciado_hasta
+                                and membership.silenciado_hasta > now
+                            )
+                        )
+                    )
+                )
+                if not may_send:
+                    messages.error(request, 'No puedes enviar mensajes en esta sala en este momento.')
+                elif form.is_valid():
+                    recent_messages = Mensaje.objects.filter(
+                        sala=room,
+                        autor=request.user,
+                        created_at__gte=now - CHAT_MESSAGE_RATE_WINDOW,
+                    ).count()
+                    if recent_messages >= CHAT_MESSAGE_RATE_LIMIT:
+                        messages.warning(request, 'Espera unos segundos antes de enviar otro mensaje.')
+                    else:
+                        content = form.cleaned_data['contenido'].strip()
+                        message = Mensaje(
+                            chat=chat,
+                            usuario=request.user,
+                            mensaje=content,
+                            fecha=now,
+                            sala=room,
+                            autor=request.user,
+                            contenido=content,
+                            archivo=form.cleaned_data['archivo'],
+                            created_at=now,
+                        )
+                        message.save()
+                        if not UsuarioChat.objects.filter(chat=chat, usuario=request.user).exists():
+                            UsuarioChat.objects.create(chat=chat, usuario=request.user)
+                else:
+                    for field_errors in form.errors.values():
+                        for error in field_errors:
+                            messages.error(request, error)
+                return redirect(url_detalle_name, sala_id=room.pk)
+
+        can_send_message = (
+            room.estado == 'activa'
+            and not room_is_full
+            and (
+                can_manage_room
+                or (
+                    membership
+                    and membership.rol_en_sala in ('miembro', 'moderador')
+                    and not membership.expulsado
+                    and not (
+                        membership.silenciado_hasta
+                        and membership.silenciado_hasta > timezone.now()
+                    )
+                )
+            )
+        )
+        mensajes_fijados = list(
+            Mensaje.objects.filter(sala=room, fijado=True, eliminado=False)
+            .select_related('autor', 'usuario')
+            .order_by('-created_at')
+        )
+        mensajes_sala = list(
+            Mensaje.objects.filter(sala=room, eliminado=False, fijado=False)
+            .select_related('autor', 'usuario')
+            .order_by('created_at', 'pk')
+        )
+        for room_message in mensajes_fijados + mensajes_sala:
+            author = room_message.autor or room_message.usuario
+            room_message.autor_nombre = author.nombres or author.username
+            room_message.autor_es_profesional = (
+                room.creador.usuario_id == author.pk
+            )
+            room_message.archivo_url = (
+                reverse('sala_chat_adjunto', args=(room.pk, room_message.pk))
+                if room_message.archivo
+                else ''
+            )
+            room_message.archivo_nombre = (
+                Path(room_message.archivo.name).name
+                if room_message.archivo
+                else ''
+            )
+            room_message.archivo_es_imagen = (
+                Path(room_message.archivo.name).suffix.lower()
+                in {'.jpg', '.jpeg', '.png', '.webp'}
+                if room_message.archivo
+                else False
+            )
+        if can_manage_room:
+            participantes_sala = SalaParticipante.objects.filter(
+                sala=room,
+            ).exclude(rol_en_sala='profesional').select_related('usuario').order_by('joined_at')
+        room.participant_count = SalaParticipante.objects.filter(
+            sala=room,
+            expulsado=False,
+        ).exclude(rol_en_sala='profesional').count()
+        room.is_full = room.participant_count >= room.max_participantes
+
+    memberships = {
+        participant.sala_id: participant
+        for participant in SalaParticipante.objects.filter(
+            usuario=request.user,
+            sala__in=salas,
+        )
     }
-    return render(request, template_name, contexto)
+    for listed_room in salas:
+        listed_room.no_leidos = _room_unread_count(
+            listed_room,
+            request.user,
+            memberships.get(listed_room.pk),
+        )
+        if not hasattr(listed_room, 'participant_count'):
+            listed_room.participant_count = 0
+        listed_room.is_full = listed_room.participant_count >= listed_room.max_participantes
+
+    context = {
+        'salas': salas,
+        'sala_activa': room,
+        'mensajes_sala': mensajes_sala,
+        'mensajes_fijados': mensajes_fijados,
+        'participantes_sala': participantes_sala,
+        'es_profesional': es_profesional,
+        'es_usuario_sala': not es_profesional,
+        'can_manage_room': can_manage_room,
+        'can_send_message': can_send_message,
+        'membership': membership,
+        'now': timezone.now(),
+        'room_is_full': room_is_full,
+        'create_form': create_form,
+        'estado_form': SalaEstadoForm(
+            initial={
+                'estado': room.estado if room else 'activa',
+                'max_participantes': room.max_participantes if room else 25,
+            }
+        ),
+        'last_message_id': (
+            room.mensajes.order_by('-pk').values_list('pk', flat=True).first()
+            if room
+            else 0
+        ),
+        'poll_url': reverse('sala_chat_poll', args=(room.pk,)) if room else '',
+        'attachment_max_size': 5 * 1024 * 1024,
+    }
+    return render(request, template_name, context)
 
 
 @login_required(login_url='login')
 def salas_chat(request, sala_id=None):
+    professional = _active_chat_professional(request.user)
+    if professional is None:
+        messages.error(request, 'Esta sección está disponible para profesionales aprobados y activos.')
+        return redirect('dashboard_usuario')
     return _procesar_vista_sala_chat(
         request=request,
         sala_id=sala_id,
         template_name='app_prevenapp/salas_chat.html',
         url_detalle_name='detalle_sala_chat',
-        permitir_crear_sala=True,
+        es_profesional=True,
+        profesional=professional,
     )
 
 
 @login_required(login_url='login')
 def salas_chat_usuario(request, sala_id=None):
+    if not _is_chat_user(request.user):
+        messages.error(request, 'Esta sección está disponible para usuarios adolescentes.')
+        return redirect('dashboard_usuario')
     return _procesar_vista_sala_chat(
         request=request,
         sala_id=sala_id,
         template_name='app_prevenapp/sala_chat_usuarios.html',
         url_detalle_name='detalle_sala_chat_usuario',
-        permitir_crear_sala=False,
+        es_profesional=False,
     )
 
 
 def _obtener_o_crear_chat_de_sala(sala, usuario):
     """Obtiene o crea un Chat asociado a una SalaChat y vincula al usuario."""
-    titulo_sala = f"Sala #{sala.idSala_chat}: {sala.tema or 'General'}"
-    chat = Chat.objects.filter(titulo=titulo_sala, tipo='sala').first()
-
-    if chat is None:
-        creador_id = sala.profesional.usuario.idUsuario if sala.profesional and sala.profesional.usuario else None
-        chat = Chat.objects.create(titulo=titulo_sala, tipo='sala', creado_por=creador_id, fecha=timezone.now())
+    titulo_sala = f"Sala #{sala.idSala_chat}: {sala.nombre or sala.get_tema_display()}"
+    chat, _ = Chat.objects.get_or_create(
+        titulo=titulo_sala,
+        tipo='sala',
+        defaults={
+            'creado_por': sala.creador.usuario_id,
+            'fecha': sala.created_at,
+        },
+    )
 
     if usuario.is_authenticated:
         UsuarioChat.objects.get_or_create(chat=chat, usuario=usuario)
 
     return chat
+
+
+@login_required(login_url='login')
+@require_GET
+def sala_chat_poll(request, sala_id):
+    room = get_object_or_404(SalaChat.objects.select_related('creador__usuario'), pk=sala_id)
+    professional = _active_chat_professional(request.user)
+    membership = SalaParticipante.objects.filter(sala=room, usuario=request.user).first()
+    if professional:
+        if not _is_room_creator(professional, room):
+            raise Http404
+    elif (
+        not _is_chat_user(request.user)
+        or room.estado == 'cerrada'
+        or membership and membership.expulsado
+    ):
+        raise Http404
+
+    try:
+        last_id = max(0, int(request.GET.get('after', '0')))
+    except (TypeError, ValueError):
+        return HttpResponseBadRequest('Parámetro after inválido.')
+
+    new_messages = Mensaje.objects.filter(
+        sala=room,
+        pk__gt=last_id,
+        eliminado=False,
+    ).select_related('autor').order_by('pk')
+    payload = []
+    for message in new_messages:
+        author = message.autor
+        is_professional_author = bool(
+            author and room.creador.usuario_id == author.pk
+        )
+        attachment_url = (
+            reverse('sala_chat_adjunto', args=(room.pk, message.pk))
+            if message.archivo
+            else ''
+        )
+        payload.append({
+            'id': message.pk,
+            'autor_id': author.pk if author else None,
+            'autor': (
+                author.nombres or author.username
+                if author
+                else 'Usuario'
+            ),
+            'rol': 'Profesional' if is_professional_author else 'Adolescente',
+            'contenido': message.contenido or '',
+            'created_at': timezone.localtime(message.created_at).strftime('%d/%m %H:%M'),
+            'archivo_url': attachment_url,
+            'archivo_nombre': Path(message.archivo.name).name if message.archivo else '',
+            'archivo_es_imagen': (
+                Path(message.archivo.name).suffix.lower() in {'.jpg', '.jpeg', '.png', '.webp'}
+                if message.archivo
+                else False
+            ),
+        })
+    return JsonResponse({'messages': payload})
+
+
+@login_required(login_url='login')
+@require_GET
+def sala_chat_adjunto(request, sala_id, mensaje_id):
+    room = get_object_or_404(SalaChat.objects.select_related('creador__usuario'), pk=sala_id)
+    message = get_object_or_404(
+        Mensaje.objects.select_related('sala'),
+        pk=mensaje_id,
+        sala=room,
+        eliminado=False,
+    )
+    professional = _active_chat_professional(request.user)
+    if professional:
+        allowed = _is_room_creator(professional, room)
+    else:
+        participant = SalaParticipante.objects.filter(sala=room, usuario=request.user).first()
+        allowed = (
+            _is_chat_user(request.user)
+            and room.estado != 'cerrada'
+            and not (participant and participant.expulsado)
+        )
+    if not allowed or not message.archivo:
+        raise Http404
+
+    extension = Path(message.archivo.name).suffix.lower()
+    content_type = CHAT_ATTACHMENT_CONTENT_TYPES.get(extension)
+    if not content_type:
+        raise Http404
+    inline_image = content_type.startswith('image/')
+    try:
+        attachment_file = message.archivo.open('rb')
+    except OSError:
+        logger.exception(
+            'No se pudo abrir el adjunto %s de la sala %s.',
+            message.pk,
+            room.pk,
+        )
+        raise Http404
+    response = FileResponse(
+        attachment_file,
+        as_attachment=not inline_image,
+        filename=Path(message.archivo.name).name,
+        content_type=content_type,
+    )
+    response['X-Content-Type-Options'] = 'nosniff'
+    return response
 
 
 @login_required(login_url='login')

@@ -2,159 +2,234 @@
 {% load static %}
 
 {% block title %}Salas de Chat - PrevenApp{% endblock %}
-
-{% block search_placeholder %}Buscar paciente, recurso o reporte...{% endblock %}
+{% block search_placeholder %}Buscar sala o participante...{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/salas_chat.css' %}">
+<link rel="stylesheet" href="{% static 'css/salas_chat_shared.css' %}">
 {% endblock %}
 
 {% block content %}
-<!-- ÁREA DE CHAT -->
-        <div class="chat-container animate-up">
-            
-            <!-- Panel Izquierdo: Lista de Salas -->
-            <aside class="chat-sidebar">
-                <div class="chat-sidebar-header">
-                    <h2>Salas Activas</h2>
-                    {% if es_profesional %}
-                        <button class="btn-icon-new" onclick="toggleModal()"><i class="fa-solid fa-plus"></i></button>
+<div class="chat-container animate-up themed-chat">
+    <aside class="chat-sidebar">
+        <div class="chat-sidebar-header">
+            <div>
+                <h2>Salas temáticas</h2>
+                <p class="sidebar-subtitle">Acompaña conversaciones seguras</p>
+            </div>
+            <button class="btn-icon-new" type="button" id="toggle-create-room" aria-expanded="false" aria-controls="modal-crear-sala" title="Crear sala">
+                <i class="fa-solid fa-plus"></i>
+            </button>
+        </div>
+
+        <div id="modal-crear-sala" class="crear-sala-form" hidden>
+            <form method="post" action="{% url 'salas_chat' %}">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="crear_sala">
+                <label for="{{ create_form.nombre.id_for_label }}">{{ create_form.nombre.label }}</label>
+                {{ create_form.nombre }}
+                <label for="{{ create_form.tema.id_for_label }}">{{ create_form.tema.label }}</label>
+                {{ create_form.tema }}
+                <label for="{{ create_form.descripcion.id_for_label }}">{{ create_form.descripcion.label }}</label>
+                {{ create_form.descripcion }}
+                <label for="{{ create_form.max_participantes.id_for_label }}">{{ create_form.max_participantes.label }} (2-100)</label>
+                {{ create_form.max_participantes }}
+                <button type="submit" class="btn-small">Crear sala</button>
+            </form>
+        </div>
+
+        <ul class="room-list">
+            {% for sala in salas %}
+            <li class="room-item {% if sala_activa and sala.pk == sala_activa.pk %}active{% endif %}">
+                <a href="{% url 'detalle_sala_chat' sala.pk %}">
+                    <div class="room-avatar"><i class="fa-solid fa-users"></i></div>
+                    <div class="room-info">
+                        <h3>{{ sala.nombre }}</h3>
+                        <p><span class="room-topic">{{ sala.get_tema_display }}</span> · {{ sala.participant_count }}/{{ sala.max_participantes }}</p>
+                    </div>
+                    <span class="room-status status-{{ sala.estado }}">{{ sala.get_estado_display }}</span>
+                    {% if sala.no_leidos %}
+                    <span class="unread-badge" aria-label="{{ sala.no_leidos }} mensajes no leídos">{{ sala.no_leidos }}</span>
+                    {% endif %}
+                </a>
+            </li>
+            {% empty %}
+            <li class="no-rooms">Aún no tienes salas. Usa + para crear la primera.</li>
+            {% endfor %}
+        </ul>
+    </aside>
+
+    <section class="chat-main">
+        {% if sala_activa %}
+        <header class="chat-header">
+            <div class="chat-header-info">
+                <div class="room-heading">
+                    <h2>{{ sala_activa.nombre }}</h2>
+                    <span class="room-topic-badge">{{ sala_activa.get_tema_display }}</span>
+                    <span class="room-status status-{{ sala_activa.estado }}">{{ sala_activa.get_estado_display }}</span>
+                </div>
+                <p>{{ sala_activa.descripcion|default:"Espacio seguro de conversación" }}</p>
+                <small>{{ sala_activa.participant_count }}/{{ sala_activa.max_participantes }} participantes</small>
+            </div>
+            {% if can_manage_room %}
+            <details class="room-management">
+                <summary><i class="fa-solid fa-sliders"></i> Administrar sala</summary>
+                <form method="post" class="room-settings-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="actualizar_sala">
+                    <label for="{{ estado_form.estado.id_for_label }}">Estado</label>
+                    {{ estado_form.estado }}
+                    <label for="{{ estado_form.max_participantes.id_for_label }}">Cupo (2-100)</label>
+                    {{ estado_form.max_participantes }}
+                    <button class="btn-small" type="submit">Guardar cambios</button>
+                </form>
+            </details>
+            {% endif %}
+        </header>
+
+        {% if mensajes_fijados %}
+        <section class="pinned-messages" aria-label="Mensajes fijados">
+            <h3><i class="fa-solid fa-thumbtack"></i> Mensajes fijados</h3>
+            {% for msg in mensajes_fijados %}
+            <article class="pinned-item">
+                <div>
+                    <strong>{{ msg.autor_nombre }}</strong>
+                    {% if msg.contenido %}<p>{{ msg.contenido }}</p>{% endif %}
+                    {% if msg.archivo %}
+                    <a href="{{ msg.archivo_url }}" {% if msg.archivo_es_imagen %}target="_blank" rel="noopener"{% endif %}>
+                        <i class="fa-solid fa-paperclip"></i> {{ msg.archivo_nombre }}
+                    </a>
                     {% endif %}
                 </div>
+                {% if can_manage_room %}
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="fijar_mensaje">
+                    <input type="hidden" name="mensaje_id" value="{{ msg.pk }}">
+                    <button class="moderation-button" type="submit" title="Quitar de fijados"><i class="fa-solid fa-thumbtack"></i></button>
+                </form>
+                <form method="post" onsubmit="return confirm('¿Eliminar este mensaje?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="accion" value="eliminar_mensaje">
+                    <input type="hidden" name="mensaje_id" value="{{ msg.pk }}">
+                    <button class="moderation-button danger" type="submit" title="Eliminar mensaje"><i class="fa-solid fa-trash"></i></button>
+                </form>
+                {% endif %}
+            </article>
+            {% endfor %}
+        </section>
+        {% endif %}
 
-                <!-- Formulario para crear sala (Oculto por defecto) -->
-                {% if es_profesional %}
-                <div id="modal-crear-sala" class="crear-sala-form" style="display: none;">
-                    <form method="POST">
+        <div class="chat-messages" id="chat-mensajes"
+             data-poll-url="{{ poll_url }}"
+             data-last-id="{{ last_message_id }}"
+             data-current-user="{{ request.user.pk }}">
+            {% for msg in mensajes_sala %}
+            <article class="message-row {% if msg.autor_id == request.user.pk %}message-own{% else %}message-other{% endif %} {% if msg.autor_es_profesional %}is-pro{% else %}is-user{% endif %}" data-message-id="{{ msg.pk }}">
+                <div class="msg-avatar"><i class="fa-solid {% if msg.autor_es_profesional %}fa-user-doctor{% else %}fa-user{% endif %}"></i></div>
+                <div class="message-content">
+                    <div class="msg-author">
+                        <span>{% if msg.autor_id == request.user.pk %}Tú{% else %}{{ msg.autor_nombre }}{% endif %}</span>
+                        <span class="role-tag-chat {% if msg.autor_es_profesional %}role-tag-pro{% else %}role-tag-user{% endif %}">
+                            {% if msg.autor_es_profesional %}Profesional{% else %}Adolescente{% endif %}
+                        </span>
+                    </div>
+                    {% if msg.contenido %}<div class="message-bubble">{{ msg.contenido }}</div>{% endif %}
+                    {% if msg.archivo %}
+                    <div class="chat-attachment">
+                        {% if msg.archivo_es_imagen %}
+                        <a href="{{ msg.archivo_url }}" target="_blank" rel="noopener">
+                            <img src="{{ msg.archivo_url }}" alt="Imagen adjunta: {{ msg.archivo_nombre }}" loading="lazy">
+                        </a>
+                        {% else %}
+                        <a href="{{ msg.archivo_url }}"><i class="fa-solid fa-file-pdf"></i> {{ msg.archivo_nombre }}</a>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                    <span class="msg-time">{{ msg.created_at|date:"d/m H:i" }}</span>
+                </div>
+                {% if can_manage_room %}
+                <div class="message-moderation">
+                    <form method="post">
                         {% csrf_token %}
-                        <input type="hidden" name="accion" value="crear_sala">
-                        <input type="text" name="tema" placeholder="Nombre de la sala..." required>
-                        <textarea name="descripcion" rows="2" placeholder="Descripción breve..."></textarea>
-                        <button type="submit" class="btn-small">Crear</button>
+                        <input type="hidden" name="accion" value="fijar_mensaje">
+                        <input type="hidden" name="mensaje_id" value="{{ msg.pk }}">
+                        <button class="moderation-button" type="submit" title="Fijar mensaje"><i class="fa-solid fa-thumbtack"></i></button>
+                    </form>
+                    <form method="post" onsubmit="return confirm('¿Eliminar este mensaje?');">
+                        {% csrf_token %}
+                        <input type="hidden" name="accion" value="eliminar_mensaje">
+                        <input type="hidden" name="mensaje_id" value="{{ msg.pk }}">
+                        <button class="moderation-button danger" type="submit" title="Eliminar mensaje"><i class="fa-solid fa-trash"></i></button>
                     </form>
                 </div>
                 {% endif %}
-
-                <!-- Lista de Salas -->
-                <ul class="room-list">
-                    {% for sala in salas %}
-                        <li class="room-item {% if sala_activa and sala.idSala_chat == sala_activa.idSala_chat %}active{% endif %}">
-                            <a href="{% url 'detalle_sala_chat' sala.idSala_chat %}">
-                                <div class="room-avatar"><i class="fa-solid fa-users"></i></div>
-                                <div class="room-info">
-                                    <h3>{{ sala.tema|default:"Sala sin título" }}</h3>
-                                    <p>{% if sala.profesional and sala.profesional.usuario %}{{ sala.profesional.usuario.nombres }}{% else %}Sistema{% endif %}</p>
-                                </div>
-                                <span class="room-status">{{ sala.estado|default:"Activa" }}</span>
-                            </a>
-                        </li>
-                    {% empty %}
-                        <li class="no-rooms">No hay salas disponibles. {% if es_profesional %}¡Crea una nueva!{% endif %}</li>
-                    {% endfor %}
-                </ul>
-            </aside>
-
-            <!-- Panel Derecho: Área de Mensajes -->
-            <section class="chat-main">
-                {% if sala_activa %}
-                    <!-- Cabecera del Chat -->
-                    <div class="chat-header">
-                        <div class="chat-header-info">
-                            <h2>{{ sala_activa.tema|default:"Sala de Chat" }}</h2>
-                            <p>{{ sala_activa.descripcion|default:"Sin descripción" }}</p>
-                        </div>
-                        <div class="chat-header-actions">
-                            <button class="btn-icon-header" title="Ver Participantes"><i class="fa-solid fa-user-group"></i></button>
-                        </div>
-                    </div>
-
-                    <!-- Mensajes -->
-                    <div class="chat-messages" id="chat-mensajes">
-                        {% for msg in mensajes_sala %}
-                            {% if msg.usuario == request.user %}
-                                <div class="message-row message-own">
-                                    <div class="msg-avatar">
-                                        {% if msg.usuario.foto_perfil %}
-                                            <img src="{{ msg.usuario.foto_perfil.url }}" alt="Avatar">
-                                        {% else %}
-                                            <i class="fa-solid fa-user-doctor"></i>
-                                        {% endif %}
-                                    </div>
-                                    <div class="message-content">
-                                        <span class="msg-author">Tú ({{ msg.usuario.nombres|default:msg.usuario.username }})</span>
-                                        <div class="message-bubble">
-                                            {{ msg.mensaje }}
-                                        </div>
-                                        <span class="msg-time">{{ msg.fecha|date:"H:i A" }}</span>
-                                    </div>
-                                </div>
-                            {% else %}
-                                <div class="message-row message-other {% if msg.usuario.profesional %}is-pro{% else %}is-user{% endif %}">
-                                    <div class="msg-avatar">
-                                        {% if msg.usuario.foto_perfil %}
-                                            <img src="{{ msg.usuario.foto_perfil.url }}" alt="Avatar">
-                                        {% else %}
-                                            <i class="fa-solid {% if msg.usuario.profesional %}fa-user-doctor{% else %}fa-user{% endif %}"></i>
-                                        {% endif %}
-                                    </div>
-                                    <div class="message-content">
-                                        <span class="msg-author">
-                                            <span>{{ msg.usuario.nombres|default:msg.usuario.username }}</span>
-                                            {% if msg.usuario.profesional %}
-                                                <span class="role-tag-chat role-tag-pro">Profesional</span>
-                                            {% else %}
-                                                <span class="role-tag-chat role-tag-user">Adolescente</span>
-                                            {% endif %}
-                                        </span>
-                                        <div class="message-bubble">
-                                            {{ msg.mensaje }}
-                                        </div>
-                                        <span class="msg-time">{{ msg.fecha|date:"H:i A" }}</span>
-                                    </div>
-                                </div>
-                            {% endif %}
-                        {% empty %}
-                            <div class="chat-empty">
-                                <i class="fa-regular fa-comments"></i>
-                                <p>No hay mensajes aún. ¡Rompe el hielo!</p>
-                            </div>
-                        {% endfor %}
-                    </div>
-
-                    <!-- Input para enviar mensaje -->
-                    <form method="POST" class="chat-input-area">
-                        {% csrf_token %}
-                        <input type="hidden" name="accion" value="enviar_mensaje">
-                        <button type="button" class="btn-attach"><i class="fa-solid fa-paperclip"></i></button>
-                        <input type="text" name="mensaje" placeholder="Escribe un mensaje seguro..." required autocomplete="off">
-                        <button type="submit" class="btn-send"><i class="fa-solid fa-paper-plane"></i></button>
-                    </form>
-                {% else %}
-                    <!-- Estado vacío cuando no hay sala seleccionada -->
-                    <div class="chat-empty-state">
-                        <i class="fa-regular fa-comments"></i>
-                        <h2>Bienvenido a las Salas de Chat</h2>
-                        <p>Selecciona una sala de la izquierda para comenzar a orientar a los adolescentes.</p>
-                    </div>
-                {% endif %}
-            </section>
+            </article>
+            {% empty %}
+            <div class="chat-empty" id="empty-chat">
+                <i class="fa-regular fa-comments"></i>
+                <p>No hay mensajes todavía. Puedes iniciar la conversación.</p>
+            </div>
+            {% endfor %}
         </div>
+
+        {% if can_manage_room and participantes_sala %}
+        <details class="participant-moderation">
+            <summary><i class="fa-solid fa-user-shield"></i> Participantes ({{ sala_activa.participant_count }})</summary>
+            <div class="participant-list">
+                {% for participante in participantes_sala %}
+                <div class="participant-row">
+                    <span>
+                        {{ participante.usuario.nombres|default:participante.usuario.username }}
+                        {% if participante.expulsado %}<small class="participant-state">Expulsado</small>
+                        {% elif participante.silenciado_hasta and participante.silenciado_hasta > now %}<small class="participant-state">Silenciado</small>
+                        {% endif %}
+                    </span>
+                    {% if not participante.expulsado %}
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="participante_id" value="{{ participante.pk }}">
+                        <button class="moderation-button" name="accion" value="silenciar_participante" type="submit" title="Silenciar por 15 minutos"><i class="fa-solid fa-volume-xmark"></i></button>
+                        <button class="moderation-button danger" name="accion" value="expulsar_participante" type="submit" title="Expulsar"><i class="fa-solid fa-user-slash"></i></button>
+                    </form>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </details>
+        {% endif %}
+
+        {% if can_send_message %}
+        <p class="privacy-notice"><i class="fa-solid fa-shield-heart"></i> No compartas datos personales sensibles, contraseñas ni información que permita identificarte.</p>
+        <form method="post" enctype="multipart/form-data" class="chat-input-area" id="chat-message-form">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="enviar_mensaje">
+            <input class="chat-file-input" type="file" name="archivo" id="chat-attachment" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp">
+            <button type="button" class="btn-attach" id="choose-attachment" title="Adjuntar PDF o imagen"><i class="fa-solid fa-paperclip"></i></button>
+            <input type="text" name="contenido" maxlength="2000" placeholder="Escribe un mensaje seguro..." autocomplete="off">
+            <button type="submit" class="btn-send" title="Enviar mensaje"><i class="fa-solid fa-paper-plane"></i></button>
+            <div class="attachment-preview" id="attachment-preview" hidden></div>
+        </form>
+        {% else %}
+        <div class="readonly-notice">
+            {% if sala_activa.estado == 'pausada' %}La sala está pausada y solo permite lectura.
+            {% elif sala_activa.estado == 'cerrada' %}La sala está cerrada.
+            {% elif room_is_full %}La sala está llena; puedes consultar los mensajes, pero no participar.
+            {% elif membership.silenciado_hasta %}Tienes el envío de mensajes silenciado temporalmente.
+            {% else %}Esta conversación está en modo de solo lectura.{% endif %}
+        </div>
+        {% endif %}
+        {% else %}
+        <div class="chat-empty-state">
+            <i class="fa-regular fa-comments"></i>
+            <h2>Salas de conversación</h2>
+            <p>Selecciona una sala o crea una sala temática para comenzar.</p>
+        </div>
+        {% endif %}
+    </section>
+</div>
 {% endblock %}
 
 {% block extra_js %}
-<script>
-        const contenedorMensajes = document.getElementById('chat-mensajes');
-        if (contenedorMensajes) {
-            contenedorMensajes.scrollTop = contenedorMensajes.scrollHeight;
-        }
-
-        function toggleModal() {
-            const modal = document.getElementById('modal-crear-sala');
-            if (modal.style.display === 'none') {
-                modal.style.display = 'block';
-            } else {
-                modal.style.display = 'none';
-            }
-        }
-    </script>
+<script src="{% static 'js/salas_chat.js' %}" defer></script>
 {% endblock %}

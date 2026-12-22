@@ -21,6 +21,7 @@ from .models import (
     Profesional,
     Rol,
     SalaChat,
+    SalaParticipante,
     Tip,
     Usuario,
 )
@@ -628,7 +629,7 @@ class ProfessionalDashboardStatsTests(TestCase):
             estado='Activa',
         )
         chat_sala = Chat.objects.create(
-            titulo=f"Sala #{sala.idSala_chat}: {sala.tema}",
+            titulo=f"Sala #{sala.idSala_chat}: {sala.nombre}",
             tipo='sala',
         )
         chat_ajeno = Chat.objects.create(titulo='Chat directo', tipo='directo')
@@ -641,18 +642,27 @@ class ProfessionalDashboardStatsTests(TestCase):
         Mensaje.objects.create(
             chat=chat_sala,
             usuario=self.patient,
+            sala=sala,
+            autor=self.patient,
+            contenido='Mensaje de hoy',
             mensaje='Mensaje de hoy',
             fecha=ahora,
         )
         Mensaje.objects.create(
             chat=chat_sala,
             usuario=self.professional_user,
+            sala=sala,
+            autor=self.professional_user,
+            contenido='Respuesta de hoy',
             mensaje='Respuesta de hoy',
             fecha=ahora,
         )
         Mensaje.objects.create(
             chat=chat_sala,
             usuario=self.patient,
+            sala=sala,
+            autor=self.patient,
+            contenido='Mensaje de ayer',
             mensaje='Mensaje de ayer',
             fecha=ahora - timedelta(days=1),
         )
@@ -818,6 +828,261 @@ class NotificationCleanupTests(TestCase):
         response = self.client.get(reverse('limpiar_notificaciones'))
 
         self.assertEqual(response.status_code, 405)
+
+
+class ThemedChatRoomTests(TestCase):
+    def setUp(self):
+        professional_role = Rol.objects.create(nombre='Profesional')
+        adolescent_role = Rol.objects.create(nombre='Adolescente')
+        self.professional_user = Usuario.objects.create_user(
+            username='chat-professional',
+            email='chat-professional@example.com',
+            password='chat-password',
+            rol=professional_role,
+        )
+        self.professional = Profesional.objects.create(
+            usuario=self.professional_user,
+            especialidad=Especialidad.objects.create(nombre='Psicología'),
+            documento_identidad='CHAT-PRO-1',
+            estado='Activo',
+        )
+        self.adolescents = [
+            Usuario.objects.create_user(
+                username=f'chat-user-{number}',
+                email=f'chat-user-{number}@example.com',
+                password='chat-password',
+                rol=adolescent_role,
+            )
+            for number in range(1, 4)
+        ]
+
+    def _create_room(self, max_participants=25):
+        self.client.force_login(self.professional_user)
+        response = self.client.post(
+            reverse('salas_chat'),
+            {
+                'accion': 'crear_sala',
+                'nombre': 'Espacio de apoyo',
+                'tema': 'salud_mental',
+                'descripcion': 'Conversación moderada',
+                'max_participantes': max_participants,
+            },
+        )
+        room = SalaChat.objects.get()
+        self.assertRedirects(response, reverse('detalle_sala_chat', args=(room.pk,)))
+        return room
+
+    def test_only_active_professionals_create_thematic_rooms(self):
+        room = self._create_room(max_participants=12)
+
+        self.assertEqual(room.tema, 'salud_mental')
+        self.assertEqual(room.nombre, 'Espacio de apoyo')
+        self.assertEqual(room.estado, 'activa')
+        self.assertEqual(room.max_participantes, 12)
+        self.assertEqual(room.creador, self.professional)
+        self.assertTrue(
+            SalaParticipante.objects.filter(
+                sala=room,
+                usuario=self.professional_user,
+                rol_en_sala='profesional',
+            ).exists()
+        )
+
+        self.client.force_login(self.adolescents[0])
+        response = self.client.post(
+            reverse('salas_chat_usuario'),
+            {
+                'accion': 'crear_sala',
+                'nombre': 'No autorizada',
+                'tema': 'cuidado',
+                'max_participantes': 25,
+            },
+        )
+
+        self.assertRedirects(response, reverse('salas_chat_usuario'))
+        self.assertEqual(SalaChat.objects.count(), 1)
+
+    def test_room_capacity_is_read_only_and_expulsion_blocks_rejoining(self):
+        room = self._create_room(max_participants=2)
+        for adolescent in self.adolescents[:2]:
+            self.client.force_login(adolescent)
+            response = self.client.get(reverse('detalle_sala_chat_usuario', args=(room.pk,)))
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(
+                SalaParticipante.objects.filter(sala=room, usuario=adolescent).exists()
+            )
+
+        self.client.force_login(self.adolescents[2])
+        full_response = self.client.get(reverse('detalle_sala_chat_usuario', args=(room.pk,)))
+        self.assertEqual(full_response.status_code, 200)
+        self.assertTrue(full_response.context['room_is_full'])
+        self.assertFalse(full_response.context['can_send_message'])
+        self.assertFalse(
+            SalaParticipante.objects.filter(sala=room, usuario=self.adolescents[2]).exists()
+        )
+
+        expelled_member = SalaParticipante.objects.get(sala=room, usuario=self.adolescents[0])
+        self.client.force_login(self.professional_user)
+        moderation_url = reverse('detalle_sala_chat', args=(room.pk,))
+        self.client.post(
+            moderation_url,
+            {
+                'accion': 'silenciar_participante',
+                'participante_id': expelled_member.pk,
+            },
+        )
+        expelled_member.refresh_from_db()
+        self.assertIsNotNone(expelled_member.silenciado_hasta)
+        self.client.post(
+            moderation_url,
+            {
+                'accion': 'expulsar_participante',
+                'participante_id': expelled_member.pk,
+            },
+        )
+        expelled_member.refresh_from_db()
+        self.assertTrue(expelled_member.expulsado)
+
+        self.client.force_login(self.adolescents[0])
+        expelled_response = self.client.get(reverse('detalle_sala_chat_usuario', args=(room.pk,)))
+        self.assertRedirects(expelled_response, reverse('salas_chat_usuario'))
+        self.assertTrue(
+            SalaParticipante.objects.get(sala=room, usuario=self.adolescents[0]).expulsado
+        )
+
+        room.estado = 'cerrada'
+        room.save(update_fields=('estado',))
+        closed_response = self.client.get(reverse('detalle_sala_chat_usuario', args=(room.pk,)))
+        self.assertEqual(closed_response.status_code, 404)
+
+    def test_room_owner_can_pause_and_update_capacity(self):
+        room = self._create_room(max_participants=12)
+        update_response = self.client.post(
+            reverse('detalle_sala_chat', args=(room.pk,)),
+            {
+                'accion': 'actualizar_sala',
+                'estado': 'pausada',
+                'max_participantes': 20,
+            },
+        )
+        self.assertRedirects(update_response, reverse('detalle_sala_chat', args=(room.pk,)))
+        room.refresh_from_db()
+        self.assertEqual(room.estado, 'pausada')
+        self.assertEqual(room.max_participantes, 20)
+
+        self.client.force_login(self.adolescents[0])
+        paused_response = self.client.get(
+            reverse('detalle_sala_chat_usuario', args=(room.pk,)),
+        )
+        self.assertEqual(paused_response.status_code, 200)
+        self.assertFalse(paused_response.context['can_send_message'])
+
+    def test_send_rate_limit_moderation_and_polling(self):
+        room = self._create_room()
+        self.client.force_login(self.adolescents[0])
+        self.client.get(reverse('detalle_sala_chat_usuario', args=(room.pk,)))
+        send_url = reverse('detalle_sala_chat_usuario', args=(room.pk,))
+        for number in range(6):
+            self.client.post(
+                send_url,
+                {'accion': 'enviar_mensaje', 'contenido': f'Mensaje {number}'},
+            )
+        self.assertEqual(Mensaje.objects.filter(sala=room, autor=self.adolescents[0]).count(), 5)
+
+        message = Mensaje.objects.filter(sala=room, autor=self.adolescents[0]).first()
+        self.client.force_login(self.professional_user)
+        self.client.post(
+            reverse('detalle_sala_chat', args=(room.pk,)),
+            {'accion': 'fijar_mensaje', 'mensaje_id': message.pk},
+        )
+        message.refresh_from_db()
+        self.assertTrue(message.fijado)
+
+        poll = self.client.get(reverse('sala_chat_poll', args=(room.pk,)), {'after': 0})
+        self.assertEqual(poll.status_code, 200)
+        self.assertEqual(len(poll.json()['messages']), 5)
+        newest_id = poll.json()['messages'][-1]['id']
+        next_poll = self.client.get(
+            reverse('sala_chat_poll', args=(room.pk,)),
+            {'after': newest_id},
+        )
+        self.assertEqual(next_poll.json()['messages'], [])
+
+        self.client.post(
+            reverse('detalle_sala_chat', args=(room.pk,)),
+            {'accion': 'eliminar_mensaje', 'mensaje_id': message.pk},
+        )
+        message.refresh_from_db()
+        self.assertTrue(message.eliminado)
+        self.assertFalse(message.fijado)
+
+    def test_attachment_signature_size_and_room_access_are_enforced(self):
+        room = self._create_room()
+        self.client.force_login(self.adolescents[0])
+        room_url = reverse('detalle_sala_chat_usuario', args=(room.pk,))
+        self.client.get(room_url)
+
+        invalid_upload = SimpleUploadedFile(
+            'fake.png',
+            b'not an image',
+            content_type='image/png',
+        )
+        self.client.post(
+            room_url,
+            {
+                'accion': 'enviar_mensaje',
+                'contenido': '',
+                'archivo': invalid_upload,
+            },
+        )
+        self.assertFalse(Mensaje.objects.filter(sala=room).exists())
+
+        oversized_upload = SimpleUploadedFile(
+            'large.png',
+            b'\x89PNG\r\n\x1a\n' + b'\x00' * (5 * 1024 * 1024),
+            content_type='image/png',
+        )
+        self.client.post(
+            room_url,
+            {
+                'accion': 'enviar_mensaje',
+                'contenido': '',
+                'archivo': oversized_upload,
+            },
+        )
+        self.assertFalse(Mensaje.objects.filter(sala=room).exists())
+
+        valid_upload = SimpleUploadedFile(
+            'tiny.png',
+            b'\x89PNG\r\n\x1a\n' + b'\x00' * 12,
+            content_type='image/png',
+        )
+        self.client.post(
+            room_url,
+            {
+                'accion': 'enviar_mensaje',
+                'contenido': '',
+                'archivo': valid_upload,
+            },
+        )
+        message = Mensaje.objects.get(sala=room)
+        self.assertTrue(message.archivo.name.startswith('salas/'))
+        self.addCleanup(message.archivo.storage.delete, message.archivo.name)
+        attachment_url = reverse('sala_chat_adjunto', args=(room.pk, message.pk))
+        attachment_response = self.client.get(attachment_url)
+        self.assertEqual(attachment_response.status_code, 200)
+        attachment_response.close()
+
+        self.client.force_login(self.adolescents[1])
+        other_user_response = self.client.get(attachment_url)
+        self.assertEqual(other_user_response.status_code, 200)
+        other_user_response.close()
+
+        participant = SalaParticipante.objects.get(sala=room, usuario=self.adolescents[0])
+        participant.expulsado = True
+        participant.save(update_fields=('expulsado',))
+        self.client.force_login(self.adolescents[0])
+        self.assertEqual(self.client.get(attachment_url).status_code, 404)
 
 
 @override_settings(

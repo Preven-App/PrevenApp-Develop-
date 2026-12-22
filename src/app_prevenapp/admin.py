@@ -228,7 +228,7 @@ class TipAdmin(ModelAdmin):
 modelos_a_registrar = [
     Rol, Especialidad, Categoria, Actividad, ParticipacionActividad,
     Recurso, RecursoFavorito, Servicio, Chat, UsuarioChat,
-    Mensaje, SalaChat, HistorialChatbot, ContactoEmergencia,
+    Mensaje, SalaChat, SalaParticipante, HistorialChatbot, ContactoEmergencia,
     HorarioProfesional, Inquietud, Reporte
     # (Tip ya está registrado arriba con su propia clase)
 ]

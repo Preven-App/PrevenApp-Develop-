@@ -36,6 +36,8 @@ db.sqlite3
 db.sqlite3-journal
 media/
 src/private_professional_documents/
+src/private_chat_attachments/
+src/private_chat_attachments/
 staticfiles/
 
 # --- IDEs y Editores (VS Code / PyCharm) ---

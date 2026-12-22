@@ -1,0 +1,367 @@
+.themed-chat .chat-sidebar-header {
+    gap: 12px;
+}
+
+.sidebar-subtitle {
+    margin: 4px 0 0;
+    color: var(--text-light, #64748b);
+    font-size: 0.75rem;
+}
+
+.crear-sala-form[hidden],
+.attachment-preview[hidden] {
+    display: none;
+}
+
+.crear-sala-form form,
+.room-settings-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.crear-sala-form label,
+.room-settings-form label {
+    color: var(--text-dark, #1e293b);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.crear-sala-form input,
+.crear-sala-form select,
+.crear-sala-form textarea,
+.room-settings-form select,
+.room-settings-form input {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid var(--border-color, #cbd5e1);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--text-dark, #1e293b);
+    font: inherit;
+    font-size: 0.82rem;
+}
+
+.room-info p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.room-topic {
+    color: var(--primary-color, #4f46e5);
+    font-weight: 600;
+}
+
+.room-topic-badge {
+    display: inline-flex;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: #eef2ff;
+    color: #3730a3;
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+
+.room-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.room-heading h2 {
+    margin: 0;
+}
+
+.room-status {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.room-status.status-activa {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.room-status.status-pausada {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.room-status.status-cerrada {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.unread-badge,
+.capacity-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 21px;
+    height: 21px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #4f46e5;
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 700;
+}
+
+.capacity-badge {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.room-management {
+    position: relative;
+    flex: 0 0 auto;
+    color: #475569;
+    font-size: 0.8rem;
+}
+
+.room-management summary,
+.participant-moderation summary {
+    padding: 9px 12px;
+    border: 1px solid var(--border-color, #cbd5e1);
+    border-radius: 9px;
+    background: #f8fafc;
+    cursor: pointer;
+    font-weight: 600;
+    list-style: none;
+}
+
+.room-management summary::-webkit-details-marker,
+.participant-moderation summary::-webkit-details-marker {
+    display: none;
+}
+
+.room-settings-form {
+    position: absolute;
+    z-index: 4;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 250px;
+    padding: 14px;
+    border: 1px solid var(--border-color, #cbd5e1);
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+}
+
+.pinned-messages {
+    max-height: 180px;
+    overflow-y: auto;
+    padding: 12px 20px;
+    border-bottom: 1px solid #fde68a;
+    background: #fffbeb;
+}
+
+.pinned-messages h3 {
+    margin: 0 0 8px;
+    color: #92400e;
+    font-size: 0.8rem;
+}
+
+.pinned-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0;
+    color: #334155;
+    font-size: 0.8rem;
+}
+
+.pinned-item p {
+    margin: 3px 0;
+    white-space: pre-wrap;
+}
+
+.pinned-item a,
+.chat-attachment a {
+    color: #4338ca;
+    overflow-wrap: anywhere;
+}
+
+.message-row {
+    max-width: 86%;
+}
+
+.message-moderation {
+    display: flex;
+    gap: 3px;
+    align-self: center;
+    opacity: 0.6;
+}
+
+.message-row:hover .message-moderation,
+.message-moderation:focus-within {
+    opacity: 1;
+}
+
+.moderation-button {
+    width: 30px;
+    height: 30px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    background: #fff;
+    color: #475569;
+    cursor: pointer;
+}
+
+.moderation-button:hover {
+    background: #eef2ff;
+    color: #4338ca;
+}
+
+.moderation-button.danger:hover {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.chat-attachment {
+    max-width: min(320px, 100%);
+    margin-top: 6px;
+    overflow-wrap: anywhere;
+    font-size: 0.82rem;
+}
+
+.chat-attachment img {
+    display: block;
+    max-width: 100%;
+    max-height: 220px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    object-fit: contain;
+    background: #fff;
+}
+
+.participant-moderation {
+    padding: 8px 16px;
+    border-top: 1px solid var(--border-color, #cbd5e1);
+}
+
+.participant-moderation summary {
+    display: inline-block;
+    padding: 7px 10px;
+    font-size: 0.78rem;
+}
+
+.participant-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 10px;
+}
+
+.participant-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px 6px 11px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #fff;
+    color: #334155;
+    font-size: 0.78rem;
+}
+
+.participant-row form {
+    display: flex;
+    gap: 4px;
+}
+
+.participant-row .moderation-button {
+    width: 26px;
+    height: 26px;
+}
+
+.participant-state {
+    display: block;
+    color: #b45309;
+    font-size: 0.67rem;
+}
+
+.privacy-notice,
+.readonly-notice {
+    margin: 0;
+    padding: 10px 18px;
+    color: #475569;
+    font-size: 0.76rem;
+    line-height: 1.45;
+}
+
+.privacy-notice {
+    border-top: 1px solid #e2e8f0;
+    background: #f8fafc;
+}
+
+.privacy-notice i {
+    color: #4f46e5;
+}
+
+.readonly-notice {
+    border-top: 1px solid #fde68a;
+    background: #fffbeb;
+    color: #92400e;
+}
+
+.chat-input-area {
+    position: relative;
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr) 44px;
+    gap: 10px;
+}
+
+.chat-input-area input[type="text"] {
+    min-width: 0;
+}
+
+.chat-file-input {
+    display: none;
+}
+
+.attachment-preview {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #475569;
+    font-size: 0.76rem;
+    overflow-wrap: anywhere;
+}
+
+.attachment-preview img {
+    max-width: 100px;
+    max-height: 70px;
+    border-radius: 7px;
+    object-fit: cover;
+}
+
+@media (max-width: 900px) {
+    .themed-chat .chat-main {
+        min-height: 480px;
+    }
+
+    .themed-chat .chat-header {
+        align-items: flex-start;
+        gap: 10px;
+    }
+
+    .room-management summary {
+        max-width: 45px;
+        overflow: hidden;
+        white-space: nowrap;
+        font-size: 0;
+    }
+
+    .room-management summary i {
+        font-size: 0.9rem;
+    }
+
+    .message-row {
+        max-width: 96%;
+    }
+}

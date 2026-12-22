@@ -1,8 +1,11 @@
 from django.contrib.auth.models import AbstractUser
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.conf import settings
+from django.utils import timezone
 
-from .storage import PrivateProfessionalDocumentStorage
+from .storage import PrivateChatAttachmentStorage, PrivateProfessionalDocumentStorage
+from .validators import validate_chat_attachment
 
 
 PROFESSIONAL_SPECIALTIES = (
@@ -283,7 +286,7 @@ class Servicio(models.Model):
 
 class Chat(models.Model):
     idChat = models.AutoField(primary_key=True)
-    titulo = models.CharField(max_length=45, null=True, blank=True)
+    titulo = models.CharField(max_length=150, null=True, blank=True)
     tipo = models.CharField(max_length=20, null=True, blank=True)
     creado_por = models.IntegerField(null=True, blank=True)
     fecha = models.DateTimeField(null=True, blank=True)
@@ -293,20 +296,112 @@ class UsuarioChat(models.Model):
     chat = models.ForeignKey(Chat, on_delete=models.CASCADE, db_column='Chat_idChat')
     usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, db_column='Usuario_idUsuario')
 
+
 class Mensaje(models.Model):
     idMensaje = models.AutoField(primary_key=True)
     chat = models.ForeignKey(Chat, on_delete=models.CASCADE, db_column='Chat_idChat')
     usuario = models.ForeignKey(Usuario, on_delete=models.PROTECT, db_column='Usuario_idUsuario')
     mensaje = models.TextField(null=True, blank=True)
     fecha = models.DateTimeField(null=True, blank=True)
+    sala = models.ForeignKey(
+        'SalaChat',
+        on_delete=models.CASCADE,
+        related_name='mensajes',
+        null=True,
+        blank=True,
+    )
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name='mensajes_sala_chat',
+        null=True,
+        blank=True,
+    )
+    contenido = models.TextField(blank=True, default='')
+    archivo = models.FileField(
+        upload_to='salas/',
+        storage=PrivateChatAttachmentStorage(),
+        validators=[validate_chat_attachment],
+        null=True,
+        blank=True,
+    )
+    fijado = models.BooleanField(default=False)
+    eliminado = models.BooleanField(default=False)
+    created_at = models.DateTimeField(default=timezone.now)
 
 class SalaChat(models.Model):
+    TEMAS = [
+        ('sexualidad', 'Sexualidad'),
+        ('cuidado', 'Cuidado'),
+        ('embarazo', 'Embarazo'),
+        ('nutricion', 'Nutrición'),
+        ('salud_mental', 'Salud mental'),
+        ('otro', 'Otro'),
+    ]
+    ESTADOS = [
+        ('activa', 'Activa'),
+        ('pausada', 'Pausada'),
+        ('cerrada', 'Cerrada'),
+    ]
+
     idSala_chat = models.AutoField(primary_key=True)
     profesional = models.ForeignKey(Profesional, on_delete=models.CASCADE, db_column='Profesional_idProfesional')
-    tema = models.CharField(max_length=100, null=True, blank=True)
+    creador = models.ForeignKey(
+        Profesional,
+        on_delete=models.CASCADE,
+        related_name='salas_creadas',
+    )
+    nombre = models.CharField(max_length=100, blank=True, default='')
+    tema = models.CharField(max_length=20, choices=TEMAS, default='otro')
     descripcion = models.TextField(null=True, blank=True)
-    estado = models.CharField(max_length=20, null=True, blank=True)
+    estado = models.CharField(max_length=10, choices=ESTADOS, default='activa')
+    max_participantes = models.PositiveSmallIntegerField(
+        default=25,
+        validators=[MinValueValidator(2), MaxValueValidator(100)],
+    )
     fecha = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+
+    def save(self, *args, **kwargs):
+        if not self.creador_id:
+            self.creador_id = self.profesional_id
+        valid_topics = {value for value, _ in self.TEMAS}
+        if self.tema not in valid_topics:
+            self.nombre = self.nombre or self.tema or 'Sala temática'
+            self.tema = 'otro'
+        self.estado = (self.estado or 'activa').lower()
+        if self.estado not in {value for value, _ in self.ESTADOS}:
+            self.estado = 'activa'
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.nombre or self.get_tema_display()
+
+
+class SalaParticipante(models.Model):
+    ROLES = [
+        ('profesional', 'Profesional'),
+        ('moderador', 'Moderador'),
+        ('miembro', 'Miembro'),
+        ('solo_lectura', 'Solo lectura'),
+    ]
+
+    sala = models.ForeignKey(SalaChat, on_delete=models.CASCADE, related_name='participantes')
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='participaciones_sala',
+    )
+    rol_en_sala = models.CharField(max_length=20, choices=ROLES, default='miembro')
+    silenciado_hasta = models.DateTimeField(null=True, blank=True)
+    expulsado = models.BooleanField(default=False)
+    joined_at = models.DateTimeField(default=timezone.now)
+    last_read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=('sala', 'usuario'), name='unique_sala_participante'),
+        ]
 
 class HistorialChatbot(models.Model):
     idHistorial_chat = models.AutoField(primary_key=True)

@@ -4,131 +4,138 @@
 {% block title %}Salas de Chat - Mi Espacio | PrevenApp{% endblock %}
 
 {% block extra_css %}
-    <link rel="stylesheet" href="{% static 'css/salas_chat_usuarios.css' %}">
+<link rel="stylesheet" href="{% static 'css/salas_chat_usuarios.css' %}">
+<link rel="stylesheet" href="{% static 'css/salas_chat_shared.css' %}">
 {% endblock %}
 
 {% block content %}
-    <div class="chat-container">
-        <!-- Panel izquierdo: Lista de salas -->
-        <aside class="chat-sidebar">
-            <div class="chat-sidebar-header">
-                <h2>Salas Disponibles</h2>
+<div class="chat-container themed-chat">
+    <aside class="chat-sidebar">
+        <div class="chat-sidebar-header">
+            <div>
+                <h2>Salas disponibles</h2>
+                <p class="sidebar-subtitle">Conversaciones de apoyo moderadas</p>
             </div>
-            <ul class="room-list">
-                {% if salas %}
-                    {% for sala in salas %}
-                        <li class="room-item {% if sala_activa and sala.idSala_chat == sala_activa.idSala_chat %}active{% endif %}">
-                            <a href="{% url 'detalle_sala_chat_usuario' sala.idSala_chat %}">
-                                <div class="room-avatar">
-                                    <i class="fa-solid fa-users"></i>
-                                </div>
-                                <div class="room-info">
-                                    <h3>{{ sala.tema|default:"Sala General" }}</h3>
-                                    <p>{{ sala.descripcion|default:"Conversación de apoyo" }}</p>
-                                </div>
-                                {% if sala.estado %}
-                                    <span class="room-status">{{ sala.estado }}</span>
-                                {% endif %}
-                            </a>
-                        </li>
-                    {% endfor %}
-                {% else %}
-                    <li class="no-rooms">Aún no hay salas creadas.</li>
-                {% endif %}
-            </ul>
-        </aside>
-
-        <!-- Panel derecho: Conversación -->
-        <section class="chat-main">
-            {% if sala_activa %}
-                <div class="chat-header">
-                    <div class="chat-header-info">
-                        <h2>{{ sala_activa.tema|default:"Sala General" }}</h2>
-                        <p>{{ sala_activa.descripcion|default:"Espacio seguro de conversación" }}</p>
+        </div>
+        <ul class="room-list">
+            {% for sala in salas %}
+            <li class="room-item {% if sala_activa and sala.pk == sala_activa.pk %}active{% endif %}">
+                <a href="{% url 'detalle_sala_chat_usuario' sala.pk %}">
+                    <div class="room-avatar"><i class="fa-solid fa-users"></i></div>
+                    <div class="room-info">
+                        <h3>{{ sala.nombre }}</h3>
+                        <p><span class="room-topic">{{ sala.get_tema_display }}</span> · {{ sala.participant_count }}/{{ sala.max_participantes }}</p>
                     </div>
-                </div>
+                    <span class="room-status status-{{ sala.estado }}">{{ sala.get_estado_display }}</span>
+                    {% if sala.is_full %}<span class="capacity-badge">Llena</span>{% endif %}
+                    {% if sala.no_leidos %}<span class="unread-badge" aria-label="{{ sala.no_leidos }} mensajes no leídos">{{ sala.no_leidos }}</span>{% endif %}
+                </a>
+            </li>
+            {% empty %}
+            <li class="no-rooms">Aún no hay salas disponibles.</li>
+            {% endfor %}
+        </ul>
+    </aside>
 
-                <div class="chat-messages" id="chat-mensajes-usuario">
-                    {% if mensajes_sala %}
-                        {% for msg in mensajes_sala %}
-                            {% if msg.usuario == request.user %}
-                                <div class="message-row message-own">
-                                    <div class="msg-avatar">
-                                        {% if msg.usuario.foto_perfil %}
-                                            <img src="{{ msg.usuario.foto_perfil.url }}" alt="Tú">
-                                        {% else %}
-                                            <i class="fa-solid fa-user"></i>
-                                        {% endif %}
-                                    </div>
-                                    <div class="message-content">
-                                        <div class="msg-author">
-                                            <span>Tú ({{ msg.usuario.nombres|default:msg.usuario.username }})</span>
-                                        </div>
-                                        <div class="message-bubble">{{ msg.mensaje }}</div>
-                                        {% if msg.fecha %}
-                                            <span class="msg-time">{{ msg.fecha|date:"d/m H:i" }}</span>
-                                        {% endif %}
-                                    </div>
-                                </div>
-                            {% else %}
-                                <div class="message-row message-other {% if msg.usuario.profesional %}is-pro{% endif %}">
-                                    <div class="msg-avatar">
-                                        {% if msg.usuario.foto_perfil %}
-                                            <img src="{{ msg.usuario.foto_perfil.url }}" alt="{{ msg.usuario.username }}">
-                                        {% else %}
-                                            <i class="fa-solid fa-user-doctor"></i>
-                                        {% endif %}
-                                    </div>
-                                    <div class="message-content">
-                                        <div class="msg-author">
-                                            <span>{{ msg.usuario.nombres|default:msg.usuario.username }}</span>
-                                            {% if msg.usuario.profesional %}
-                                                <span class="role-badge-chat role-badge-pro">Profesional</span>
-                                            {% else %}
-                                                <span class="role-badge-chat role-badge-user">Adolescente</span>
-                                            {% endif %}
-                                        </div>
-                                        <div class="message-bubble">{{ msg.mensaje }}</div>
-                                        {% if msg.fecha %}
-                                            <span class="msg-time">{{ msg.fecha|date:"d/m H:i" }}</span>
-                                        {% endif %}
-                                    </div>
-                                </div>
-                            {% endif %}
-                        {% endfor %}
-                    {% else %}
-                        <div class="chat-empty-state">
-                            <i class="fa-regular fa-comments"></i>
-                            <h2>Sin mensajes todavía</h2>
-                            <p>Escribe el primer mensaje para iniciar la conversación en esta sala.</p>
-                        </div>
+    <section class="chat-main">
+        {% if sala_activa %}
+        <header class="chat-header">
+            <div class="chat-header-info">
+                <div class="room-heading">
+                    <h2>{{ sala_activa.nombre }}</h2>
+                    <span class="room-topic-badge">{{ sala_activa.get_tema_display }}</span>
+                    <span class="room-status status-{{ sala_activa.estado }}">{{ sala_activa.get_estado_display }}</span>
+                </div>
+                <p>{{ sala_activa.descripcion|default:"Espacio seguro de conversación" }}</p>
+                <small>{{ sala_activa.participant_count }}/{{ sala_activa.max_participantes }} participantes</small>
+            </div>
+        </header>
+
+        {% if mensajes_fijados %}
+        <section class="pinned-messages" aria-label="Mensajes fijados por el profesional">
+            <h3><i class="fa-solid fa-thumbtack"></i> Información fijada</h3>
+            {% for msg in mensajes_fijados %}
+            <article class="pinned-item">
+                <div>
+                    <strong>{{ msg.autor_nombre }}</strong>
+                    {% if msg.contenido %}<p>{{ msg.contenido }}</p>{% endif %}
+                    {% if msg.archivo %}
+                    <a href="{{ msg.archivo_url }}"><i class="fa-solid fa-paperclip"></i> {{ msg.archivo_nombre }}</a>
                     {% endif %}
                 </div>
-
-                <form method="post" class="chat-input-area">
-                    {% csrf_token %}
-                    <input type="hidden" name="accion" value="enviar_mensaje">
-                    <input type="text" name="mensaje" placeholder="Escribe un mensaje seguro..." autocomplete="off" required>
-                    <button type="submit" class="btn-send" title="Enviar mensaje">
-                        <i class="fa-solid fa-paper-plane"></i>
-                    </button>
-                </form>
-            {% else %}
-                <div class="chat-empty-state">
-                    <i class="fa-regular fa-comments"></i>
-                    <h2>Selecciona una sala</h2>
-                    <p>Elige una sala de chat en el panel izquierdo para comenzar.</p>
-                </div>
-            {% endif %}
+            </article>
+            {% endfor %}
         </section>
-    </div>
+        {% endif %}
+
+        <div class="chat-messages" id="chat-mensajes"
+             data-poll-url="{{ poll_url }}"
+             data-last-id="{{ last_message_id }}"
+             data-current-user="{{ request.user.pk }}">
+            {% for msg in mensajes_sala %}
+            <article class="message-row {% if msg.autor_id == request.user.pk %}message-own{% else %}message-other{% endif %} {% if msg.autor_es_profesional %}is-pro{% else %}is-user{% endif %}" data-message-id="{{ msg.pk }}">
+                <div class="msg-avatar"><i class="fa-solid {% if msg.autor_es_profesional %}fa-user-doctor{% else %}fa-user{% endif %}"></i></div>
+                <div class="message-content">
+                    <div class="msg-author">
+                        <span>{% if msg.autor_id == request.user.pk %}Tú{% else %}{{ msg.autor_nombre }}{% endif %}</span>
+                        <span class="role-tag-chat {% if msg.autor_es_profesional %}role-tag-pro{% else %}role-tag-user{% endif %}">
+                            {% if msg.autor_es_profesional %}Profesional{% else %}Adolescente{% endif %}
+                        </span>
+                    </div>
+                    {% if msg.contenido %}<div class="message-bubble">{{ msg.contenido }}</div>{% endif %}
+                    {% if msg.archivo %}
+                    <div class="chat-attachment">
+                        {% if msg.archivo_es_imagen %}
+                        <a href="{{ msg.archivo_url }}" target="_blank" rel="noopener">
+                            <img src="{{ msg.archivo_url }}" alt="Imagen adjunta: {{ msg.archivo_nombre }}" loading="lazy">
+                        </a>
+                        {% else %}
+                        <a href="{{ msg.archivo_url }}"><i class="fa-solid fa-file-pdf"></i> {{ msg.archivo_nombre }}</a>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                    <span class="msg-time">{{ msg.created_at|date:"d/m H:i" }}</span>
+                </div>
+            </article>
+            {% empty %}
+            <div class="chat-empty-state" id="empty-chat">
+                <i class="fa-regular fa-comments"></i>
+                <h2>Sin mensajes todavía</h2>
+                <p>Cuando estés listo, puedes saludar al grupo.</p>
+            </div>
+            {% endfor %}
+        </div>
+
+        {% if can_send_message %}
+        <p class="privacy-notice"><i class="fa-solid fa-shield-heart"></i> Cuida tu privacidad: no compartas nombres completos, dirección, teléfono, contraseñas ni otros datos personales sensibles.</p>
+        <form method="post" enctype="multipart/form-data" class="chat-input-area" id="chat-message-form">
+            {% csrf_token %}
+            <input type="hidden" name="accion" value="enviar_mensaje">
+            <input class="chat-file-input" type="file" name="archivo" id="chat-attachment" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp">
+            <button type="button" class="btn-attach" id="choose-attachment" title="Adjuntar PDF o imagen"><i class="fa-solid fa-paperclip"></i></button>
+            <input type="text" name="contenido" maxlength="2000" placeholder="Escribe un mensaje seguro..." autocomplete="off">
+            <button type="submit" class="btn-send" title="Enviar mensaje"><i class="fa-solid fa-paper-plane"></i></button>
+            <div class="attachment-preview" id="attachment-preview" hidden></div>
+        </form>
+        {% else %}
+        <div class="readonly-notice">
+            {% if sala_activa.estado == 'pausada' %}La sala está pausada y solo permite lectura.
+            {% elif room_is_full %}La sala está llena. Puedes leer, pero no enviar mensajes.
+            {% elif membership.silenciado_hasta %}Tu participación está silenciada temporalmente.
+            {% else %}Esta sala está en modo de solo lectura.{% endif %}
+        </div>
+        {% endif %}
+        {% else %}
+        <div class="chat-empty-state">
+            <i class="fa-regular fa-comments"></i>
+            <h2>Selecciona una sala</h2>
+            <p>Elige una conversación temática del panel para participar.</p>
+        </div>
+        {% endif %}
+    </section>
+</div>
 {% endblock %}
 
 {% block extra_js %}
-    <script>
-        const contenedorUsuario = document.getElementById('chat-mensajes-usuario');
-        if (contenedorUsuario) {
-            contenedorUsuario.scrollTop = contenedorUsuario.scrollHeight;
-        }
-    </script>
+<script src="{% static 'js/salas_chat.js' %}" defer></script>
 {% endblock %}
