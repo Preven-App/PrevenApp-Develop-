@@ -2,6 +2,7 @@
 Django settings for pr_prevenapp project.
 """
 import os
+import logging
 from pathlib import Path
 
 import dotenv
@@ -10,20 +11,42 @@ from django.urls import reverse_lazy
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
 
-dotenv.load_dotenv()
+# BASE_DIR is the src directory; the local .env lives at the project root.
+BASE_DIR = Path(__file__).resolve().parent.parent
+dotenv.load_dotenv(BASE_DIR.parent / '.env')
+
+DEBUG = os.environ.get('DEBUG', 'True').strip().lower() == 'true'
 
 # API de Groq para el chatbot (se carga desde .env o variable de entorno)
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 
 # Configuración del backend SMTP de Gmail
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = 'smtp.gmail.com'
 EMAIL_PORT = 465
 EMAIL_USE_SSL = True
+EMAIL_USE_TLS = False
+EMAIL_TIMEOUT = 10
 
-EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER')
-EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD')
-DEFAULT_FROM_EMAIL = f'PrevenApp <{EMAIL_HOST_USER}>'
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '').strip()
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '').strip()
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', '').strip() or (
+    f'PrevenApp <{EMAIL_HOST_USER}>'
+    if EMAIL_HOST_USER
+    else 'PrevenApp <no-reply@localhost>'
+)
+
+EMAIL_CREDENTIALS_CONFIGURED = bool(EMAIL_HOST_USER and EMAIL_HOST_PASSWORD)
+if DEBUG and not EMAIL_CREDENTIALS_CONFIGURED:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+    logging.getLogger(__name__).warning(
+        'SMTP sin credenciales completas: se usará el backend de consola en desarrollo.'
+    )
+else:
+    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+    if not EMAIL_CREDENTIALS_CONFIGURED:
+        logging.getLogger(__name__).error(
+            'Falta EMAIL_HOST_USER o EMAIL_HOST_PASSWORD; los envíos SMTP fallarán hasta configurar ambas variables.'
+        )
 
 # Redirección por defecto después del login (fallback)
 LOGIN_REDIRECT_URL = '/'
@@ -32,15 +55,10 @@ SOCIALACCOUNT_LOGIN_REDIRECT_URL = '/'
 ACCOUNT_ADAPTER = 'app_prevenapp.adapters.MyAccountAdapter'
 SOCIALACCOUNT_ADAPTER = 'app_prevenapp.adapters.MySocialAccountAdapter'
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
-BASE_DIR = Path(__file__).resolve().parent.parent
-
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = 'django-insecure-ai7)%991s6i3*zwt#56=6kf0v4m8b-d%hq-t7l*x2$t8$39bcy'
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get('DEBUG', 'True') == 'True'
-
 ALLOWED_HOSTS = []
 
 # Application definition

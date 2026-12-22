@@ -1,4 +1,6 @@
 from datetime import timedelta
+import re
+from unittest.mock import patch
 
 from django.contrib import admin
 from django.contrib.messages.storage.cookie import CookieStorage
@@ -15,6 +17,7 @@ from .models import (
     Especialidad,
     Mensaje,
     Notificacion,
+    PasswordResetCode,
     Profesional,
     Rol,
     SalaChat,
@@ -263,6 +266,40 @@ class ProfessionalRegistrationTests(TestCase):
         self.assertEqual(professional.estado, 'Activo')
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn('aprobado', mail.outbox[0].subject)
+
+    def test_admin_action_warns_when_smtp_send_fails(self):
+        user = Usuario.objects.create_user(
+            username='ana@example.com',
+            email='ana@example.com',
+            password='Strong12345!',
+            rol=Rol.objects.create(nombre='Profesional'),
+        )
+        professional = Profesional.objects.create(
+            usuario=user,
+            especialidad=Especialidad.objects.create(nombre='Medicina general'),
+            documento_identidad='987654321',
+        )
+        request = RequestFactory().post('/admin/app_prevenapp/profesional/')
+        request.user = Usuario.objects.create_user(
+            username='admin',
+            password='admin-password',
+            is_staff=True,
+        )
+        request._messages = CookieStorage(request)
+
+        with patch(
+            'app_prevenapp.professional_emails.send_mail',
+            side_effect=OSError('SMTP unavailable'),
+        ), self.assertLogs('app_prevenapp.professional_emails', level='ERROR'):
+            ProfesionalAdmin(Profesional, admin.site).aprobar_registros(
+                request,
+                Profesional.objects.filter(pk=professional.pk),
+            )
+
+        warnings = [str(message) for message in request._messages]
+        self.assertTrue(any('EMAIL_HOST_USER' in warning and 'EMAIL_HOST_PASSWORD' in warning for warning in warnings))
+        professional.refresh_from_db()
+        self.assertEqual(professional.estado, 'Activo')
 
 
 class ProfessionalAdminNavigationTests(TestCase):
@@ -781,3 +818,135 @@ class NotificationCleanupTests(TestCase):
         response = self.client.get(reverse('limpiar_notificaciones'))
 
         self.assertEqual(response.status_code, 405)
+
+
+@override_settings(
+    EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
+    DEFAULT_FROM_EMAIL='PrevenApp <no-reply@example.com>',
+)
+class PasswordResetFlowTests(TestCase):
+    def setUp(self):
+        self.user = Usuario.objects.create_user(
+            username='reset-user',
+            email='reset@example.com',
+            correo='reset@example.com',
+            password='Initial-password-123!',
+            is_staff=True,
+        )
+        self.request_url = reverse('password_reset_request')
+        self.verify_url = reverse('password_reset_verify')
+        self.confirm_url = reverse('password_reset_confirm')
+
+    def _request_code(self):
+        response = self.client.post(self.request_url, {'email': self.user.email})
+        self.assertRedirects(response, self.verify_url)
+        self.assertEqual(len(mail.outbox), 1)
+        code = re.search(r'(?<!\d)\d{6}(?!\d)', mail.outbox[-1].body).group()
+        return PasswordResetCode.objects.get(user=self.user), code
+
+    def test_request_response_does_not_disclose_unknown_email(self):
+        response = self.client.post(
+            self.request_url,
+            {'email': 'unknown@example.com'},
+            follow=True,
+        )
+
+        self.assertContains(
+            response,
+            'Si el correo está registrado, te hemos enviado un código de verificación.',
+        )
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertFalse(PasswordResetCode.objects.exists())
+
+    def test_valid_code_changes_password_and_preserves_account_flags(self):
+        self.user.set_unusable_password()
+        self.user.save(update_fields=('password',))
+        reset_code, code = self._request_code()
+        self.assertNotEqual(reset_code.code_hash, code)
+
+        invalid_response = self.client.post(
+            self.verify_url,
+            {'code': '000000' if code != '000000' else '999999'},
+        )
+        self.assertEqual(invalid_response.status_code, 200)
+        reset_code.refresh_from_db()
+        self.assertEqual(reset_code.attempts, 1)
+
+        verified_response = self.client.post(self.verify_url, {'code': code})
+        self.assertRedirects(verified_response, self.confirm_url)
+        reset_code.refresh_from_db()
+        self.assertTrue(reset_code.is_used)
+
+        weak_response = self.client.post(
+            self.confirm_url,
+            {'new_password1': '12345678', 'new_password2': '12345678'},
+        )
+        self.assertEqual(weak_response.status_code, 200)
+        self.assertContains(weak_response, 'demasiado común.')
+
+        response = self.client.post(
+            self.confirm_url,
+            {'new_password1': 'N3w!SecurePass55', 'new_password2': 'N3w!SecurePass55'},
+        )
+
+        self.assertRedirects(response, reverse('login'))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('N3w!SecurePass55'))
+        self.assertTrue(self.user.is_active)
+        self.assertTrue(self.user.is_staff)
+        self.assertFalse(self.user.is_superuser)
+        self.assertNotIn('password_reset_grant', self.client.session)
+
+    def test_code_expires_and_five_wrong_attempts_exhaust_it(self):
+        reset_code, code = self._request_code()
+        reset_code.expires_at = timezone.now() - timedelta(seconds=1)
+        reset_code.save(update_fields=('expires_at',))
+
+        expired_response = self.client.post(self.verify_url, {'code': code})
+        self.assertEqual(expired_response.status_code, 200)
+        self.assertNotIn('password_reset_grant', self.client.session)
+        reset_code.refresh_from_db()
+        self.assertEqual(reset_code.attempts, 1)
+
+        reset_code.expires_at = timezone.now() + timedelta(minutes=10)
+        reset_code.save(update_fields=('expires_at',))
+        for _ in range(5):
+            wrong_code = '000000' if code != '000000' else '999999'
+            self.client.post(self.verify_url, {'code': wrong_code})
+
+        reset_code.refresh_from_db()
+        self.assertEqual(reset_code.attempts, 5)
+        exhausted_response = self.client.post(self.verify_url, {'code': code})
+        self.assertEqual(exhausted_response.status_code, 200)
+        self.assertNotIn('password_reset_grant', self.client.session)
+
+    def test_resend_obeys_cooldown_and_invalidates_previous_code(self):
+        old_code, _ = self._request_code()
+
+        throttled_response = self.client.post(reverse('password_reset_resend'))
+        self.assertRedirects(throttled_response, self.verify_url)
+        self.assertEqual(len(mail.outbox), 1)
+
+        session = self.client.session
+        session['password_reset_last_sent'] = timezone.now().timestamp() - 61
+        session.save()
+        resend_response = self.client.post(reverse('password_reset_resend'))
+
+        self.assertRedirects(resend_response, self.verify_url)
+        self.assertEqual(len(mail.outbox), 2)
+        old_code.refresh_from_db()
+        self.assertTrue(old_code.is_used)
+        self.assertEqual(PasswordResetCode.objects.filter(user=self.user, is_used=False).count(), 1)
+
+    def test_mail_failure_is_logged_without_changing_neutral_response(self):
+        with patch(
+            'app_prevenapp.views.send_mail',
+            side_effect=OSError('SMTP unavailable'),
+        ), self.assertLogs('app_prevenapp.views', level='ERROR'):
+            response = self.client.post(self.request_url, {'email': self.user.email}, follow=True)
+
+        self.assertContains(
+            response,
+            'Si el correo está registrado, te hemos enviado un código de verificación.',
+        )
+        self.assertTrue(PasswordResetCode.objects.filter(user=self.user).exists())

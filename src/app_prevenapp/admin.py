@@ -176,7 +176,8 @@ class ProfesionalAdmin(ModelAdmin):
         if mail_failures:
             self.message_user(
                 request,
-                f'No se pudo enviar el correo de aprobación a {mail_failures} profesional(es).',
+                f'No se pudo enviar el correo de aprobación a {mail_failures} profesional(es). '
+                'Verifica EMAIL_HOST_USER, EMAIL_HOST_PASSWORD y la configuración SMTP del servidor.',
                 messages.WARNING,
             )
         if not updated:
@@ -201,7 +202,8 @@ class ProfesionalAdmin(ModelAdmin):
         if mail_failures:
             self.message_user(
                 request,
-                f'No se pudo enviar el correo de rechazo a {mail_failures} profesional(es).',
+                f'No se pudo enviar el correo de rechazo a {mail_failures} profesional(es). '
+                'Verifica EMAIL_HOST_USER, EMAIL_HOST_PASSWORD y la configuración SMTP del servidor.',
                 messages.WARNING,
             )
         if not updated:

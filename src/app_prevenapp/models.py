@@ -82,6 +82,26 @@ class Usuario(AbstractUser):
     def __str__(self):
         return f"{self.nombres} {self.apellidos} ({self.correo})"
 
+
+class PasswordResetCode(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='password_reset_codes',
+    )
+    code_hash = models.CharField(max_length=128)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    is_used = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Código de recuperación para {self.user_id}"
+
+
 class Especialidad(models.Model):
     idEspecialidad = models.AutoField(primary_key=True)
     nombre = models.CharField(max_length=50, null=True, blank=True)

@@ -71,7 +71,9 @@ Abre <http://127.0.0.1:8000/> para acceder a la aplicación. Para detener el ser
 
 Después de aplicar las migraciones, las solicitudes profesionales quedan pendientes y no pueden iniciar sesión hasta ser aprobadas. El equipo administrador las revisa en **Administración → Profesionales**: puede aprobarlas o rechazarlas; para rechazar, debe indicar el motivo. Los archivos de identidad y credenciales se guardan en `src/private_professional_documents/` y solo están disponibles para personal autenticado en el admin.
 
-El envío de los correos de recepción y decisión requiere configurar SMTP. Con la configuración actual de Gmail, define `EMAIL_HOST_USER` y `EMAIL_HOST_PASSWORD` en el entorno de ejecución o en un `.env` local no versionado. Añade también al panel usuarios administradores activos (`is_staff`) con un correo válido; a esas direcciones se envían las nuevas solicitudes. En despliegues con Gmail, usa una contraseña de aplicación y mantén estas credenciales fuera del repositorio.
+El envío de correos requiere configurar `EMAIL_HOST_USER` y `EMAIL_HOST_PASSWORD` en el entorno de ejecución o en un `.env` local no versionado ubicado en la raíz del proyecto. Para Gmail, usa una contraseña de aplicación. El servidor usa SSL en el puerto 465 y un timeout de 10 segundos. En desarrollo, si falta cualquiera de las credenciales, Django usa el backend de consola y muestra el contenido del correo en la terminal; en producción se conserva SMTP y se registrará el error hasta completar la configuración. Nunca registres ni compartas las credenciales.
+
+En Render, define `EMAIL_HOST_USER` y `EMAIL_HOST_PASSWORD` como variables de entorno del servicio web (además de las demás variables propias de la aplicación). Puedes definir opcionalmente `DEFAULT_FROM_EMAIL`; si se omite, se usa el usuario SMTP como remitente. Añade también al panel usuarios administradores activos (`is_staff`) con un correo válido; a esas direcciones se envían las nuevas solicitudes.
 
 Antes de producción, reemplaza o enlaza el texto de aceptación del formulario con las versiones aprobadas de la declaración, la política de tratamiento de datos y los términos y condiciones.
 

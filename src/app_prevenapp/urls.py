@@ -7,6 +7,10 @@ urlpatterns = [
     # Rutas Principales y Autenticación
     path('', views.landing_page, name='landing'),
     path('login/', views.login_view, name='login'),
+    path('password-reset/', views.password_reset_request_view, name='password_reset_request'),
+    path('password-reset/verify/', views.password_reset_verify_view, name='password_reset_verify'),
+    path('password-reset/resend/', views.password_reset_resend_view, name='password_reset_resend'),
+    path('password-reset/new-password/', views.password_reset_confirm_view, name='password_reset_confirm'),
     path('register/', views.register_view, name='register'),
     path('accounts/', include('allauth.urls')),
     path('explorar-anonimo/', views.explorar_anonimo, name='explorar_anonimo'),

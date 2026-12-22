@@ -2,28 +2,37 @@ import json
 import logging
 import os
 import re
+import secrets
+import smtplib
 import urllib.error
 import urllib.request
+from datetime import timedelta
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login
+from django.contrib.auth.forms import SetPasswordForm
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import ValidationError
+from django.contrib.auth.hashers import check_password, make_password
+from django.core.exceptions import ImproperlyConfigured, ValidationError
+from django.core.mail import send_mail
 from django.core.validators import validate_email
 from django.db import DatabaseError, transaction
 from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import render, redirect, get_object_or_404
+from django.core.signing import BadSignature, TimestampSigner
 from django.utils import timezone, dateparse
 from django.views.decorators.http import require_POST
 
 from .models import (
     Categoria, Cita, ContactoEmergencia, Especialidad, Profesional,
     Recurso, RecursoFavorito, Rol, Tip, Usuario, Reporte, HorarioProfesional,
-    Chat, Mensaje, SalaChat, UsuarioChat, Servicio, TipFavorito, Notificacion
+    Chat, Mensaje, SalaChat, UsuarioChat, Servicio, TipFavorito, Notificacion,
+    PasswordResetCode,
 )
 from .models import DOCUMENT_TYPES, PROFESSIONAL_SPECIALTIES
+from .forms import PasswordResetCodeForm, PasswordResetRequestForm
 from .professional_emails import notify_registration
 
 
@@ -31,6 +40,13 @@ logger = logging.getLogger(__name__)
 
 MAX_PROFESSIONAL_UPLOAD_SIZE = 5 * 1024 * 1024
 PROFESSIONAL_DOCUMENT_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.pdf'}
+PASSWORD_RESET_CODE_SESSION_KEY = 'password_reset_code_id'
+PASSWORD_RESET_SENT_SESSION_KEY = 'password_reset_last_sent'
+PASSWORD_RESET_GRANT_SESSION_KEY = 'password_reset_grant'
+PASSWORD_RESET_COOLDOWN_SECONDS = 60
+PASSWORD_RESET_CODE_TTL = timedelta(minutes=10)
+PASSWORD_RESET_GRANT_TTL_SECONDS = 300
+password_reset_signer = TimestampSigner(salt='app_prevenapp.password_reset')
 
 SYSTEM_PROMPT_PREVENAPP = (
     "Eres el Asistente Virtual de PrevenApp, enfocado exclusivamente en "
@@ -138,6 +154,207 @@ def login_view(request):
         request,
         'app_prevenapp/login.html',
         {'professional_specialties': PROFESSIONAL_SPECIALTIES},
+    )
+
+
+def _password_reset_cooldown_remaining(request):
+    sent_at = request.session.get(PASSWORD_RESET_SENT_SESSION_KEY)
+    if not isinstance(sent_at, (int, float)):
+        return 0
+    return max(
+        0,
+        PASSWORD_RESET_COOLDOWN_SECONDS - int(timezone.now().timestamp() - sent_at),
+    )
+
+
+def _create_password_reset_code(user):
+    code = f'{secrets.randbelow(1_000_000):06d}'
+    with transaction.atomic():
+        locked_user = Usuario.objects.select_for_update().get(pk=user.pk)
+        PasswordResetCode.objects.filter(user=locked_user, is_used=False).update(is_used=True)
+        reset_code = PasswordResetCode.objects.create(
+            user=locked_user,
+            code_hash=make_password(code),
+            expires_at=timezone.now() + PASSWORD_RESET_CODE_TTL,
+        )
+    return reset_code, code
+
+
+def _send_password_reset_code(email, code):
+    try:
+        sent = send_mail(
+            'PrevenApp: código para restablecer tu contraseña',
+            (
+                f'Tu código de verificación es: {code}\n\n'
+                'Este código vence en 10 minutos y solo puede utilizarse una vez. '
+                'Si no solicitaste este cambio, ignora este correo.'
+            ),
+            settings.DEFAULT_FROM_EMAIL,
+            [email],
+            fail_silently=False,
+        )
+    except (OSError, smtplib.SMTPException, ValueError, ImproperlyConfigured):
+        logger.exception('No se pudo enviar un código de recuperación de contraseña.')
+        return False
+    if sent != 1:
+        logger.error('No se pudo enviar un código de recuperación de contraseña.')
+        return False
+    return True
+
+
+def password_reset_request_view(request):
+    form = PasswordResetRequestForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        email = form.cleaned_data['email'].strip()
+        if _password_reset_cooldown_remaining(request):
+            messages.info(
+                request,
+                'Si el correo está registrado, te hemos enviado un código de verificación.',
+            )
+            return redirect('password_reset_verify')
+
+        request.session.pop(PASSWORD_RESET_CODE_SESSION_KEY, None)
+        request.session.pop(PASSWORD_RESET_GRANT_SESSION_KEY, None)
+        user = Usuario.objects.filter(
+            Q(email__iexact=email) | Q(correo__iexact=email),
+            is_active=True,
+        ).order_by('pk').first()
+        if user:
+            reset_code, raw_code = _create_password_reset_code(user)
+            request.session[PASSWORD_RESET_CODE_SESSION_KEY] = reset_code.pk
+            _send_password_reset_code(email, raw_code)
+
+        request.session[PASSWORD_RESET_SENT_SESSION_KEY] = timezone.now().timestamp()
+        messages.info(
+            request,
+            'Si el correo está registrado, te hemos enviado un código de verificación.',
+        )
+        return redirect('password_reset_verify')
+
+    return render(
+        request,
+        'app_prevenapp/password_reset_form.html',
+        {
+            'form': form,
+            'step': 'request',
+            'title': 'Recuperar contraseña',
+            'description': 'Ingresa el correo asociado a tu cuenta y te enviaremos un código.',
+            'button_label': 'Enviar código',
+        },
+    )
+
+
+def password_reset_verify_view(request):
+    form = PasswordResetCodeForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        reset_code_id = request.session.get(PASSWORD_RESET_CODE_SESSION_KEY)
+        if reset_code_id:
+            with transaction.atomic():
+                reset_code = (
+                    PasswordResetCode.objects.select_for_update()
+                    .select_related('user')
+                    .filter(pk=reset_code_id, user__is_active=True)
+                    .first()
+                )
+                if reset_code:
+                    expired = timezone.now() >= reset_code.expires_at
+                    exhausted = reset_code.attempts >= 5
+                    if not reset_code.is_used and not exhausted:
+                        if not expired and check_password(form.cleaned_data['code'], reset_code.code_hash):
+                            reset_code.is_used = True
+                            reset_code.save(update_fields=('is_used',))
+                            request.session[PASSWORD_RESET_GRANT_SESSION_KEY] = (
+                                password_reset_signer.sign(str(reset_code.user_id))
+                            )
+                            request.session.pop(PASSWORD_RESET_CODE_SESSION_KEY, None)
+                            request.session.pop(PASSWORD_RESET_SENT_SESSION_KEY, None)
+                            return redirect('password_reset_confirm')
+
+                        reset_code.attempts += 1
+                        reset_code.save(update_fields=('attempts',))
+        form.add_error(None, 'El código no es válido, ha expirado o superó el límite de intentos.')
+
+    return render(
+        request,
+        'app_prevenapp/password_reset_form.html',
+        {
+            'form': form,
+            'step': 'verify',
+            'title': 'Verificar código',
+            'description': 'Ingresa el código de 6 dígitos enviado a tu correo electrónico.',
+            'button_label': 'Verificar código',
+            'cooldown_remaining': _password_reset_cooldown_remaining(request),
+        },
+    )
+
+
+@require_POST
+def password_reset_resend_view(request):
+    if _password_reset_cooldown_remaining(request):
+        messages.warning(request, 'Espera 60 segundos antes de solicitar otro código.')
+        return redirect('password_reset_verify')
+
+    reset_code_id = request.session.get(PASSWORD_RESET_CODE_SESSION_KEY)
+    old_code = (
+        PasswordResetCode.objects.select_related('user')
+        .filter(pk=reset_code_id, user__is_active=True, is_used=False)
+        .first()
+        if reset_code_id
+        else None
+    )
+    request.session[PASSWORD_RESET_SENT_SESSION_KEY] = timezone.now().timestamp()
+    if old_code:
+        reset_code, raw_code = _create_password_reset_code(old_code.user)
+        request.session[PASSWORD_RESET_CODE_SESSION_KEY] = reset_code.pk
+        _send_password_reset_code(old_code.user.email or old_code.user.correo, raw_code)
+    messages.info(
+        request,
+        'Si el correo está registrado, te hemos enviado un código de verificación.',
+    )
+    return redirect('password_reset_verify')
+
+
+def password_reset_confirm_view(request):
+    signed_grant = request.session.get(PASSWORD_RESET_GRANT_SESSION_KEY)
+    try:
+        user_id = password_reset_signer.unsign(
+            signed_grant,
+            max_age=PASSWORD_RESET_GRANT_TTL_SECONDS,
+        )
+    except (BadSignature, TypeError):
+        request.session.pop(PASSWORD_RESET_GRANT_SESSION_KEY, None)
+        messages.error(request, 'La autorización para cambiar la contraseña expiró. Solicita un nuevo código.')
+        return redirect('password_reset_request')
+
+    user = Usuario.objects.filter(pk=user_id, is_active=True).first()
+    if not user:
+        request.session.pop(PASSWORD_RESET_GRANT_SESSION_KEY, None)
+        messages.error(request, 'La autorización para cambiar la contraseña expiró. Solicita un nuevo código.')
+        return redirect('password_reset_request')
+
+    form = SetPasswordForm(user, request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        user.set_password(form.cleaned_data['new_password1'])
+        user.save(update_fields=('password',))
+        for key in (
+            PASSWORD_RESET_CODE_SESSION_KEY,
+            PASSWORD_RESET_SENT_SESSION_KEY,
+            PASSWORD_RESET_GRANT_SESSION_KEY,
+        ):
+            request.session.pop(key, None)
+        messages.success(request, 'Tu contraseña se actualizó correctamente. Ya puedes iniciar sesión.')
+        return redirect('login')
+
+    return render(
+        request,
+        'app_prevenapp/password_reset_form.html',
+        {
+            'form': form,
+            'step': 'confirm',
+            'title': 'Crear nueva contraseña',
+            'description': 'Elige una contraseña segura para tu cuenta.',
+            'button_label': 'Guardar contraseña',
+        },
     )
 
 
@@ -296,7 +513,8 @@ def register_view(request):
                     messages.warning(
                         request,
                         'El registro quedó guardado, pero no se pudo enviar uno de los correos de notificación. '
-                        'El equipo administrador debe revisar la configuración del correo.',
+                        'El equipo administrador debe revisar EMAIL_HOST_USER, EMAIL_HOST_PASSWORD '
+                        'y la configuración SMTP del servidor.',
                     )
                 return redirect('login')
 

@@ -13,20 +13,30 @@ logger = logging.getLogger(__name__)
 
 
 def _send(subject, message, recipients):
+    recipients = sorted({recipient.strip() for recipient in recipients if recipient and recipient.strip()})
     if not recipients:
-        logger.error('No hay destinatarios configurados para el correo: %s', subject)
+        logger.error('No se envió el correo "%s": la lista de destinatarios está vacía.', subject)
         return False
     try:
-        return send_mail(
+        sent = send_mail(
             subject,
             message,
             settings.DEFAULT_FROM_EMAIL,
             recipients,
             fail_silently=False,
-        ) == len(recipients)
+        )
     except (OSError, smtplib.SMTPException, ValueError, ImproperlyConfigured):
         logger.exception('No se pudo enviar el correo: %s', subject)
         return False
+    if sent != len(recipients):
+        logger.error(
+            'Envío incompleto del correo "%s": se enviaron %s de %s mensajes.',
+            subject,
+            sent,
+            len(recipients),
+        )
+        return False
+    return True
 
 
 def notify_registration(professional, request):
@@ -61,6 +71,7 @@ def notify_registration(professional, request):
         f'Credencial adjunta: {credential_file}\n'
         f'Declaración y términos aceptados: {"Sí" if professional.declaracion_aceptada else "No"}\n'
     )
+    user_email = user.email or user.correo
     user_sent = _send(
         'PrevenApp: registro profesional recibido',
         (
@@ -69,16 +80,17 @@ def notify_registration(professional, request):
             'revisión por un administrador. Te enviaremos otro correo cuando se '
             'apruebe o si se rechaza.\n'
         ),
-        [user.email],
+        [user_email],
     )
     admin_recipients = {
         email for _, email in settings.ADMINS if email
     }
-    admin_recipients.update(
-        Usuario.objects.filter(is_active=True, is_staff=True)
-        .exclude(email='')
-        .values_list('email', flat=True)
-    )
+    staff_emails = Usuario.objects.filter(
+        is_active=True,
+        is_staff=True,
+    ).values_list('email', 'correo')
+    admin_recipients.update(email or alternate_email for email, alternate_email in staff_emails if email or alternate_email)
+    admin_recipients.discard(user_email)
     admin_sent = _send(
         'PrevenApp: nuevo registro profesional pendiente',
         f'Se recibió una solicitud de registro profesional:\n\n{summary}\nRevisar en: {admin_url}',
@@ -89,6 +101,7 @@ def notify_registration(professional, request):
 
 def notify_decision(professional):
     user = professional.usuario
+    recipient = user.email or user.correo
     if professional.estado == 'Activo':
         subject = 'PrevenApp: registro profesional aprobado'
         body = (
@@ -102,4 +115,4 @@ def notify_decision(professional):
             'Tu registro profesional no fue aprobado.\n'
             f'Motivo: {professional.motivo_rechazo}'
         )
-    return _send(subject, body, [user.email])
+    return _send(subject, body, [recipient])
